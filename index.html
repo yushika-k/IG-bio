@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IGCSE Biology quiz</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<style>
+:root{--bg:#fafaf8;--fg:#1c1c1c;--mu:#6b6b6b;--ln:#d9d9d4;--card:#fff;--ac:#1c1c1c;--ok:#2d6a3e;--no:#9b2c2c}
+@media(prefers-color-scheme:dark){:root{--bg:#161616;--fg:#e8e8e4;--mu:#9a9a94;--ln:#333;--card:#1e1e1e;--ac:#e8e8e4;--ok:#7fc08f;--no:#e08585}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:18px;margin:22px 0 8px}
+.mu{color:var(--mu);font-size:14px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0;border-bottom:1px solid var(--ln);padding-bottom:10px}
+button,select,input,textarea{font:inherit;color:var(--fg)}
+button{background:var(--card);border:1px solid var(--ln);border-radius:6px;padding:7px 12px;cursor:pointer}
+button:hover{border-color:var(--ac)}
+button.on,button.pri{background:var(--ac);color:var(--bg);border-color:var(--ac)}
+button:disabled{opacity:.45;cursor:default}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:14px;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.ch{display:flex;justify-content:space-between;gap:8px;text-align:left;width:100%}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0}
+label.chk{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--ln);border-radius:6px;padding:5px 9px;background:var(--card);cursor:pointer;font-size:14px}
+input[type=number],select{background:var(--card);border:1px solid var(--ln);border-radius:6px;padding:6px 8px}
+textarea{width:100%;min-height:90px;background:var(--card);border:1px solid var(--ln);border-radius:6px;padding:8px}
+.q{white-space:pre-wrap}
+.qimg{background:#fff;border:1px solid var(--ln);border-radius:6px;padding:4px;margin:6px 0;overflow-x:auto}
+.qimg img{display:block;width:100%;height:auto;max-width:760px;margin:0 auto}
+.opts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.opts button{font-size:18px;padding:12px}
+.opts .right{background:var(--ok);color:#fff;border-color:var(--ok)}
+.opts .wrong{background:var(--no);color:#fff;border-color:var(--no)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{border:1px solid var(--ln);padding:6px 8px;vertical-align:top;text-align:left}
+th{color:var(--mu);font-weight:600}
+.msa{white-space:pre-wrap}
+.bar{height:8px;background:var(--ln);border-radius:4px;overflow:hidden;min-width:80px}.bar i{display:block;height:100%;background:var(--ac)}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--mu)}
+.tag{display:inline-block;border:1px solid var(--ln);border-radius:4px;padding:0 6px;font-size:12px;color:var(--mu);margin-right:4px}
+.marks button{min-width:40px}
+.card{box-shadow:0 1px 2px rgba(0,0,0,.05)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.qimg img{cursor:zoom-in}
+#zoom{position:fixed;inset:0;background:rgba(0,0,0,.85);overflow:auto;z-index:9;padding:12px;cursor:zoom-out}
+#zoom img{display:block;margin:0 auto;width:min(1400px,200%);max-width:none;background:#fff}
+.big{font-size:34px;font-weight:600;margin:6px 0}
+.pg{height:4px;background:var(--ln);border-radius:2px;margin:6px 0 10px;overflow:hidden}.pg i{display:block;height:100%;background:var(--ac)}
+#hello{margin-top:6px}
+.stats{display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 10px}.stats b{display:block;font-size:22px;line-height:1.2}
+footer{margin-top:40px;font-size:12px;color:var(--mu)}
+@media(max-width:520px){.opts{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<main>
+<h1>IGCSE Biology quiz</h1>
+<div class="mu">Cambridge 0610 past papers 2, 4 and 6. Questions are sorted into the 21 syllabus topics by keyword, so a few may sit in the wrong one.</div>
+<div id="hello" class="mu"></div>
+<nav id="nav"></nav>
+<div id="app"><p class="mu">Loading questions...</p></div>
+<footer>Past paper questions and mark schemes: Cambridge University Press &amp; Assessment, from your uploaded zip. Built with Claude.</footer>
+</main>
+<script>
+const CH={1:"Characteristics and classification",2:"Cells and organisation",3:"Movement into and out of cells",4:"Biological molecules",5:"Enzymes",6:"Plant nutrition",7:"Human nutrition",8:"Transport in plants",9:"Transport in animals",10:"Diseases and immunity",11:"Gas exchange in humans",12:"Respiration",13:"Excretion in humans",14:"Coordination and response",15:"Drugs",16:"Reproduction",17:"Inheritance",18:"Variation and selection",19:"Organisms and their environment",20:"Human influences on ecosystems",21:"Biotechnology and genetic modification"};
+const SES={m:"Feb/Mar",s:"May/Jun",w:"Oct/Nov"};
+const PN={2:"Paper 2 (MCQ)",4:"Paper 4 (theory)",6:"Paper 6 (practical)"};
+const $=s=>document.querySelector(s), app=$('#app');
+let BY={}, D={2:[],4:[],6:[]}, ST={4:[],6:[]}, ALL=[], bins={}, urls={};
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const yr=s=>2000+parseInt(s.slice(1)); const sk=s=>yr(s)*10+({m:1,s:2,w:3})[s[0]];
+const sname=it=>`${SES[it.s[0]]} ${yr(it.s)} P${it.v}`;
+const iid=it=>[it.p,it.s,it.v,it.q,it.pt||''].join('-');
+const qlabel=it=>it.p==2?`Q${it.q}`:`Q${it.q}${it.pt?'('+it.pt+')':''}`;
+/* storage: this device always, plus the signed-in Claude account when available */
+let LSKEY='bioquiz.anon', SB=null, SBUSER=null, store={items:{},runs:[],profile:{}}, cloud=null, UID=null, tab='topics', saveT=null, status='Saved on this device only';
+try{const r=localStorage.getItem(LSKEY); if(r) store=Object.assign(store,JSON.parse(r))}catch(e){}
+store.profile=store.profile||{};
+const save=()=>{try{localStorage.setItem(LSKEY,JSON.stringify(store))}catch(e){} if(cloud){clearTimeout(saveT);saveT=setTimeout(push,1500)}};
+const pushedI={}, pushed={};
+async function push(){
+  try{
+    const rows=[];
+    for(const [k,v] of Object.entries(store.items)){ if(pushedI[k]!==(v.ts||0)) rows.push({user_id:UID,key:k,e:v.e,t:v.t,n:v.n||1,ts:v.ts||0}) }
+    for(let i=0;i<rows.length;i+=500){
+      const part=rows.slice(i,i+500); const {error}=await SB.from('progress').upsert(part,{onConflict:'user_id,key'}); if(error)throw error;
+      part.forEach(r=>pushedI[r.key]=r.ts);
+    }
+    const ph=JSON.stringify(store.profile);
+    if(ph!==pushed.profile){const {error}=await SB.from('profile').upsert({user_id:UID,data:store.profile}); if(error)throw error; pushed.profile=ph}
+    status='Saved to your account ('+SBUSER+')';
+  }catch(e){status='Saved on this device only (sync failed)'}
+  hello();
+}
+async function initCloud(){
+  try{
+    for(let from=0;;from+=1000){
+      const {data,error}=await SB.from('progress').select('key,e,t,n,ts').range(from,from+999); if(error)throw error;
+      data.forEach(v=>{const l=store.items[v.key]; if(!l||v.ts>(l.ts||0)) store.items[v.key]={e:v.e,t:v.t,n:v.n,ts:v.ts}; pushedI[v.key]=v.ts});
+      if(data.length<1000)break;
+    }
+    const {data:pr}=await SB.from('profile').select('data').eq('user_id',UID).maybeSingle();
+    if(pr&&pr.data){store.profile=mergeProfile(pr.data,store.profile);pushed.profile=JSON.stringify(pr.data)}
+    cloud=true; status='Saved to your account ('+SBUSER+')';
+    try{localStorage.setItem(LSKEY,JSON.stringify(store))}catch(e){}
+    push();
+  }catch(e){status='Saved on this device only (sync failed)'}
+  hello(); if(!T&&(tab=='topics'||tab=='weak'||tab=='profile'))nav(tab);
+}
+function mergeProfile(r,l){
+  const days=[...new Set([...(r.days||[]),...(l.days||[])])].sort().slice(-200);
+  const out=Object.assign({},r,l.name?l:{},{days});
+  const cl=Math.max(r.mustCleared||0,l.mustCleared||0); const cands=[r.must,l.must].filter(Boolean).sort((a,b)=>b.ts-a.ts);
+  out.mustCleared=cl; out.must=(cands[0]&&cands[0].ts>cl)?cands[0]:null; return out;
+}
+function hello(){
+  const p=store.profile, bits=[]; let g=p.name?'Hi '+p.name+'.':'';
+  if(p.exam){const d=Math.ceil((new Date(p.exam)-new Date())/864e5); if(d>=0) bits.push(d+' day'+(d==1?'':'s')+' to your first exam')}
+  if(p.target) bits.push('target '+p.target);
+  const st=streak(); if(st>1) bits.push(st+' day streak');
+  $('#hello').textContent=[g,bits.join(' · ')].filter(Boolean).join(' ');
+}
+function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function streak(){const ds=new Set(store.profile.days||[]);let n=0,d=new Date();if(!ds.has(today()))d.setDate(d.getDate()-1);
+  while(true){const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');if(ds.has(k)){n++;d.setDate(d.getDate()-1)}else break}return n}
+/* load */
+async function load(){
+  const j=async u=>JSON.parse(await getFile(u));
+  const [a,b,c,s4,s6]=await Promise.all([j('items2.json'),j('items4.json'),j('items6.json'),j('stems4.json'),j('stems6.json')]);
+  D[2]=a;D[4]=b;D[6]=c;ST[4]=s4;ST[6]=s6;
+  ALL=[...a,...b,...c]; ALL.forEach(x=>{x.id=iid(x);BY[x.id]=x});
+  nav('topics'); hello(); initCloud();
+}
+async function binUrl(p,off){ // returns blob url for image at [off,len]
+  if(!bins[p]){ bins[p]=getBin(p); }
+  const buf=await bins[p]; const key=p+':'+off[0];
+  if(!urls[key]) urls[key]=URL.createObjectURL(new Blob([buf.slice(off[0],off[0]+off[1])],{type:'image/webp'}));
+  return urls[key];
+}
+async function getFile(name){
+  const {data,error}=await SB.storage.from('quiz').download(name); if(error)throw error; return data.text();
+}
+async function getBin(p){
+  const t=await getFile(`img${p}.txt`); const s=atob(t); const u=new Uint8Array(s.length);
+  for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i); return u.buffer;
+}
+function preload(papers){papers.forEach(p=>{if(!bins[p]) bins[p]=getBin(p)})}
+/* nav */
+const TABS=[['topics','Topics'],['papers','Papers'],['custom','Custom test'],['weak','Weak spots'],['profile','Profile']];
+function nav(t){
+  if(timer){clearInterval(timer);timer=null}
+  T=null; tab=t;
+  if(store.profile.must&&BY[store.profile.must.ids[0]]){lockScreen();return}
+  $('#nav').innerHTML=TABS.map(([k,l])=>`<button class="${k==t?'on':''}" data-t="${k}">${l}</button>`).join('');
+  $('#nav').querySelectorAll('button').forEach(b=>b.onclick=()=>nav(b.dataset.t));
+  ({topics,papers,custom,weak,profile})[t]();
+}
+/* topics */
+function stat(id){const s=store.items[id];return s}
+function chAcc(c){let e=0,t=0;ALL.forEach(it=>{if(it.ch.includes(c)){const s=store.items[it.id];if(s){e+=s.e;t+=s.t}}});return t?e/t:null}
+function topics(){
+  let at=0,te=0,tt=0;Object.values(store.items).forEach(v=>{at++;te+=v.e;tt+=v.t});
+  let h=`<div class="stats"><div><b>${at}</b><span class="mu">questions attempted</span></div><div><b>${tt?Math.round(te/tt*100)+'%':'-'}</b><span class="mu">overall score</span></div><div><b>${streak()}</b><span class="mu">day streak</span></div></div><h2>Pick a topic</h2><div class="grid">`;
+  for(let c=1;c<=21;c++){
+    const n={2:0,4:0,6:0};ALL.forEach(i=>{if(i.ch.includes(c))n[i.p]++});
+    const a=chAcc(c);
+    h+=`<button class="ch" data-c="${c}"><span>${c}. ${CH[c]}<br><span class="mu">P2 ${n[2]} · P4 ${n[4]} · P6 ${n[6]}${a==null?'':' · '+Math.round(a*100)+'%'}</span>${a==null?'':'<div class="pg"><i style="width:'+Math.round(a*100)+'%"></i></div>'}</span></button>`;
+  }
+  h+='</div>';
+  app.innerHTML=h;
+  app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>custom([+b.dataset.c]));
+}
+/* papers */
+function papers(){
+  const keys={};
+  ALL.forEach(i=>{const k=i.p+'|'+i.s+'|'+i.v;(keys[k]=keys[k]||[]).push(i)});
+  const list=Object.entries(keys).sort((a,b)=>sk(b[1][0].s)-sk(a[1][0].s)||a[0].localeCompare(b[0]));
+  let h='<h2>Attempt a full paper</h2><div class="card"><div class="row"><label class="chk"><input type="checkbox" id="pex" checked> Exam mode: whole paper in order, no feedback, mark it yourself at the end</label><label class="chk"><input type="checkbox" id="ptm" checked> Timer (45 / 75 / 60 min for P2 / P4 / P6)</label></div></div><div class="row mu">Filter:'+[2,4,6].map(p=>`<label class="chk"><input type="checkbox" class="pf" value="${p}" checked> Paper ${p}</label>`).join('')+'</div><div id="pl"></div>';
+  app.innerHTML=h;
+  const draw=()=>{
+    const on=[...app.querySelectorAll('.pf:checked')].map(x=>+x.value);
+    $('#pl').innerHTML='<div class="grid">'+list.filter(([k,v])=>on.includes(v[0].p)).map(([k,v])=>{
+      const m=v.reduce((a,x)=>a+x.m,0);
+      return `<button class="ch" data-k="${k}"><span>${sname(v[0])}<br><span class="mu">${v.length} parts · ${m} marks</span></span></button>`}).join('')+'</div>';
+    $('#pl').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{
+      const v=keys[b.dataset.k].slice().sort((a,b)=>a.q-b.q||(a.pt||'').localeCompare(b.pt||''));
+      start(v,{title:sname(v[0]),paper:true,exam:$('#pex').checked,timer:$('#ptm').checked});
+    });
+  };
+  app.querySelectorAll('.pf').forEach(x=>x.onchange=draw);draw();
+}
+/* custom */
+function custom(pre){
+  const sel=pre||[]; const yrs=[...new Set(ALL.map(i=>yr(i.s)))].sort();
+  let h=`<h2>Custom test</h2><div class="card">
+  <div class="row"><b>Papers</b>${[2,4,6].map(p=>`<label class="chk"><input type="checkbox" class="cp" value="${p}" ${p==2||p==4?'checked':''}> ${PN[p]}</label>`).join('')}</div>
+  <div class="row"><b>Topics</b><button id="ca">All</button><button id="cn">None</button></div>
+  <div class="row">${Object.keys(CH).map(c=>`<label class="chk"><input type="checkbox" class="cc" value="${c}" ${sel.includes(+c)?'checked':''}> ${c}. ${CH[c]}</label>`).join('')}</div>
+  <div class="row"><b>Questions</b><input type="number" id="cnum" min="1" max="100" value="15" style="width:80px">
+   <b>From year</b><select id="cyr">${yrs.map(y=>`<option value="${y}">${y}</option>`).join('')}</select>
+   <b>Order</b><select id="cord"><option value="rand">Random</option><option value="new">Most recent first</option></select></div>
+  <div class="row"><label class="chk"><input type="checkbox" id="cwk"> Only ones I got wrong or never tried</label>
+   <label class="chk"><input type="checkbox" id="ctm"> Timer</label>
+   <label class="chk"><input type="checkbox" id="cmust"> Lock the site until I finish this test</label><span id="tmw" class="mu"></span></div>
+  <div class="row"><button class="pri" id="go">Start test</button><span id="cnt" class="mu"></span></div></div>`;
+  app.innerHTML=h;
+  if(!pre) app.querySelectorAll('.cc').forEach(x=>x.checked=true);
+  const pool=()=>{
+    const ps=[...app.querySelectorAll('.cp:checked')].map(x=>+x.value), cs=[...app.querySelectorAll('.cc:checked')].map(x=>+x.value);
+    const y=+$('#cyr').value, wk=$('#cwk').checked;
+    return ALL.filter(i=>ps.includes(i.p)&&yr(i.s)>=y&&i.ch.some(c=>cs.includes(c))&&(!wk||(!store.items[i.id]||store.items[i.id].e<store.items[i.id].t*0.6)));
+  };
+  const upd=()=>{const n=pool().length; $('#cnt').textContent=n+' questions match'; const k=Math.min(+$('#cnum').value||0,n); const q=pool().slice(0,k);
+    $('#tmw').textContent=$('#ctm').checked?'':'';};
+  app.querySelectorAll('input,select').forEach(x=>x.onchange=upd);
+  $('#ca').onclick=()=>{app.querySelectorAll('.cc').forEach(x=>x.checked=true);upd()};
+  $('#cn').onclick=()=>{app.querySelectorAll('.cc').forEach(x=>x.checked=false);upd()};
+  upd();
+  $('#go').onclick=()=>{
+    let p=pool(); if(!p.length)return;
+    if($('#cord').value=='rand') p=shuffle(p.slice()); else p=p.slice().sort((a,b)=>sk(b.s)-sk(a.s));
+    p=p.slice(0,Math.max(1,+$('#cnum').value||10));
+    const must=$('#cmust').checked;
+    if(must){store.profile.must={ts:Date.now(),ids:p.map(i=>i.id),title:'Your must-do test',timer:$('#ctm').checked};save();hello()}
+    start(p,{title:must?'Your must-do test':'Custom test',timer:$('#ctm').checked,must});
+  };
+}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+/* weak */
+function weak(){
+  const rows=[];
+  for(let c=1;c<=21;c++){let e=0,t=0,n=0;ALL.forEach(it=>{if(it.ch.includes(c)){const s=store.items[it.id];if(s){e+=s.e;t+=s.t;n++}}});if(t)rows.push([c,e/t,n,t])}
+  rows.sort((a,b)=>a[1]-b[1]);
+  let h='<h2>Weak spots</h2>';
+  if(!rows.length){h+='<p class="mu">Nothing yet. Finish a test and your results by topic show up here. They are saved in this browser only.</p>';app.innerHTML=h;return}
+  h+='<table><tr><th>Topic</th><th>Score</th><th>Tried</th><th></th></tr>'+rows.map(([c,a,n])=>`<tr><td>${c}. ${CH[c]}</td><td><div class="bar"><i style="width:${Math.round(a*100)}%"></i></div>${Math.round(a*100)}%</td><td>${n}</td><td><button data-c="${c}">Retest</button></td></tr>`).join('')+'</table>';
+  const nw=ALL.filter(i=>store.items[i.id]&&store.items[i.id].e<store.items[i.id].t*0.6).length;
+  h+=`<div class="row"><button class="pri" id="rw" ${nw?'':'disabled'}>Retest ${nw} questions I got wrong</button><button id="rs">Reset saved progress</button></div>`;
+  app.innerHTML=h;
+  app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{
+    const c=+b.dataset.c; const p=shuffle(ALL.filter(i=>i.ch.includes(c)&&(!store.items[i.id]||store.items[i.id].e<store.items[i.id].t*0.6)));
+    if(!p.length)return; start(p.slice(0,15),{title:CH[c]+' retest'});
+  });
+  const rw=$('#rw'); if(rw) rw.onclick=()=>start(shuffle(ALL.filter(i=>store.items[i.id]&&store.items[i.id].e<store.items[i.id].t*0.6)).slice(0,20),{title:'Retest'});
+  $('#rs').onclick=()=>{if($('#rs').dataset.s){store.items={};save();weak()}else{$('#rs').dataset.s=1;$('#rs').textContent='Click again to confirm'}};
+}
+/* lock */
+function lockScreen(){
+  const m=store.profile.must, list=m.ids.map(id=>BY[id]).filter(Boolean), marks=list.reduce((a,x)=>a+x.m,0);
+  $('#nav').innerHTML=''; T=null;
+  app.innerHTML=`<div class="card"><h2>Locked until you finish your test</h2><p>${list.length} questions, ${marks} marks. Answer every question to unlock the rest of the site.</p>
+  <div class="row"><button class="pri" id="ls">Start the test</button></div>
+  <details class="mu"><summary>Unlock without finishing</summary><p>Type <b>skip</b> to confirm.</p><input id="lsk" type="text" style="padding:6px 8px;border:1px solid var(--ln);border-radius:6px;background:var(--card)"> <button id="lsb">Unlock</button></details></div>`;
+  $('#ls').onclick=()=>start(list,{title:m.title,timer:m.timer,must:true});
+  $('#lsb').onclick=()=>{if($('#lsk').value.trim().toLowerCase()=='skip'){clearMust();nav('topics')}};
+}
+function clearMust(){store.profile.must=null;store.profile.mustCleared=Date.now();save()}
+/* profile */
+function profile(){
+  const p=store.profile;
+  app.innerHTML=`<h2>Profile</h2><div class="card"><p class="mu" id="stt"></p>
+  <div class="row"><label>Name <input id="pn" type="text" maxlength="40" style="padding:6px 8px;border:1px solid var(--ln);border-radius:6px;background:var(--card)"></label>
+  <label>First exam date <input id="pe" type="date" style="padding:6px 8px;border:1px solid var(--ln);border-radius:6px;background:var(--card)"></label>
+  <label>Target grade <select id="pt"><option value="">-</option>${['A*','A','B','C'].map(g=>`<option>${g}</option>`).join('')}</select></label></div>
+  <div class="row"><button class="pri" id="ps">Save details</button><span id="pm" class="mu"></span></div></div>
+  <div class="card"><b>Progress</b><p class="mu">Scores are saved per question and sync to your Claude account when you are signed in, so they follow you across devices.</p><button id="rs2">Reset all progress</button> <button id="so">Log out</button></div>`;
+  $('#stt').textContent='Status: '+status;
+  $('#pn').value=p.name||'';$('#pe').value=p.exam||'';$('#pt').value=p.target||'';
+  $('#ps').onclick=()=>{store.profile=Object.assign(store.profile,{name:$('#pn').value.trim(),exam:$('#pe').value,target:$('#pt').value});save();hello();$('#pm').textContent='Saved.'};
+  $('#so').onclick=async()=>{await SB.auth.signOut();location.reload()};
+  $('#rs2').onclick=()=>{if($('#rs2').dataset.s){store.items={};save();$('#rs2').textContent='Done'}else{$('#rs2').dataset.s=1;$('#rs2').textContent='Click again to confirm'}};
+}
+document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closest('.qimg img');if(im){const z=document.createElement('div');z.id='zoom';z.innerHTML='<img src="'+im.src+'" alt="zoomed">';z.onclick=()=>z.remove();document.body.appendChild(z)}});
+/* test runner */
+let T=null,timer=null;
+function start(list,opt){
+  const papersUsed=[...new Set(list.map(i=>i.p))]; preload(papersUsed);
+  const marks=list.reduce((a,x)=>a+x.m,0);
+  const perMark={2:1.1,4:0.94,6:1.5};
+  const mins=Math.max(1,Math.round(list.reduce((a,x)=>a+x.m*perMark[x.p],0)));
+  T={list,i:0,res:list.map(()=>null),ans:list.map(()=>''),opt,left:opt.timer?(opt.exam?({2:45,4:75,6:60}[list[0].p]*60):mins*60):null,mins,marks,phase:'attempt'};
+  if(opt.timer){timer=setInterval(()=>{T.left--;const e=$('#tm');if(e)e.textContent=fmt(T.left);if(T.left<=0){clearInterval(timer);timer=null;T.opt.exam?startMarking():finish(true)}},1000)}
+  show();
+}
+const fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+async function imgHTML(it){return `<div class="qimg"><img alt="question" src="${await binUrl(it.p,it.i)}"></div>`}
+async function body(it){
+  let h='';
+  if(it.si!=null){const s=ST[it.p][it.si]; h+=s.i?await imgHTML({p:it.p,i:s.i}):`<div class="q card">${esc(s.t)}</div>`}
+  h+=it.i?await imgHTML(it):`<div class="q ${it.p==2?'':'card'}">${esc(it.t)}</div>`;
+  return h;
+}
+async function show(){
+  if(T.opt.exam&&T.phase=='attempt') return showExam();
+  if(T.phase=='mark') return showMark();
+  const it=T.list[T.i], r=T.res[T.i];
+  $('#nav').innerHTML='<button id="quit">Quit test</button>'; $('#quit').onclick=()=>{if(timer){clearInterval(timer);timer=null}nav('topics')};
+  const bn=T.banner?`<div class="card" style="border-color:var(--no)">${esc(T.banner)}</div>`:''; T.banner=null;
+  app.innerHTML=bn+`<div class="top"><span>${esc(T.opt.title)} · ${T.i+1} of ${T.list.length}</span><span>${T.opt.timer?'<b id="tm">'+fmt(T.left)+'</b>':''}</span></div>
+  <div class="pg"><i style="width:${(T.i+1)/T.list.length*100}%"></i></div><div class="card"><div class="top"><span>${sname(it)} ${qlabel(it)} · ${it.m} mark${it.m==1?'':'s'}</span><span>${it.ch.map(c=>`<span class="tag">${c}. ${CH[c]}</span>`).join('')}</span></div><div id="qb"><p class="mu">Loading...</p></div><div id="ans"></div></div>`;
+  $('#qb').innerHTML=await body(it);
+  const A=$('#ans');
+  if(it.p==2){
+    A.innerHTML='<div class="opts">'+'ABCD'.split('').map(l=>`<button data-l="${l}">${l}</button>`).join('')+'</div><div id="fb"></div>';
+    const lock=(pick)=>{A.querySelectorAll('.opts button').forEach(b=>{b.disabled=true;if(b.dataset.l==it.a)b.classList.add('right');else if(b.dataset.l==pick)b.classList.add('wrong')});
+      $('#fb').innerHTML=`<p>${pick==it.a?'Correct.':'Wrong. The answer is '+it.a+'.'}</p>${nextBtn()}`;bindNext()};
+    if(r){lock(r.pick)}else A.querySelectorAll('.opts button').forEach(b=>b.onclick=()=>{T.res[T.i]={pick:b.dataset.l,got:b.dataset.l==it.a?1:0};lock(b.dataset.l)});
+    T.keys=e=>{const k=e.key.toUpperCase();if('ABCD'.includes(k)&&k.length==1){const b=A.querySelector(`.opts button[data-l="${k}"]`);if(b&&!b.disabled)b.click()}else if(e.key=='Enter'){const n=$('#nx');if(n)n.click()}};
+  }else{
+    A.innerHTML=`<textarea placeholder="Optional: write your answer here to commit to it before looking"></textarea><div class="row"><button id="rv" class="pri">Show mark scheme</button></div><div id="ms"></div>`;
+    const reveal=()=>{
+      const rows=it.rows.length?it.rows:[['','No mark scheme found for this part.',0,'']];
+      $('#ms').innerHTML=`<h2>Mark scheme</h2><table><tr><th>Part</th><th>Answer</th><th>Marks</th><th>Guidance</th></tr>${rows.map(x=>`<tr><td>${esc(x[0])}</td><td class="msa">${esc(x[1]).replace(/ \/ /g,'\n')}</td><td>${x[2]}</td><td class="msa">${esc(x[3]).replace(/ \/ /g,'\n')}</td></tr>`).join('')}</table>
+      <h2>How many marks did you get?</h2><div class="row marks">${Array.from({length:Math.min(it.m,20)+1},(_,k)=>`<button data-m="${k}" class="${r&&r.got==k?'on':''}">${k}</button>`).join('')}</div><div id="fb"></div>`;
+      $('#rv').disabled=true;
+      $('#ms').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{T.res[T.i]={got:+b.dataset.m};$('#ms').querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('on',x==b));$('#fb').innerHTML=nextBtn();bindNext()});
+      if(r){$('#fb').innerHTML=nextBtn();bindNext()}
+    };
+    $('#rv').onclick=reveal; if(r)reveal();
+    T.keys=null;
+  }
+}
+
+const EH=it=>`<div class="top"><span>${sname(it)} ${qlabel(it)} · ${it.m} mark${it.m==1?'':'s'}</span></div>`;
+async function showExam(){
+  const it=T.list[T.i]; const done=T.res.filter((r,k)=>T.list[k].p==2?r:T.ans[k].trim()).length;
+  $('#nav').innerHTML='<button id="quit">Quit paper</button>'; $('#quit').onclick=()=>{if(timer){clearInterval(timer);timer=null}nav('papers')};
+  app.innerHTML=`<div class="top"><span>${esc(T.opt.title)} · ${T.i+1} of ${T.list.length} · ${done} answered</span><span>${T.opt.timer?'<b id="tm">'+fmt(T.left)+'</b>':''}</span></div>
+   <div class="pg"><i style="width:${(T.i+1)/T.list.length*100}%"></i></div><div class="card">${EH(it)}<div id="qb"><p class="mu">Loading...</p></div><div id="ans"></div></div>
+  <div class="row"><button id="pv" ${T.i?'':'disabled'}>Back</button><button class="pri" id="nx">${T.i==T.list.length-1?'Submit paper':'Next'}</button>
+  <select id="jmp">${T.list.map((x,k)=>`<option value="${k}" ${k==T.i?'selected':''}>${qlabel(x)}${(x.p==2?T.res[k]:T.ans[k].trim())?' ✓':''}</option>`).join('')}</select></div>`;
+  $('#qb').innerHTML=await body(it);
+  const A=$('#ans');
+  if(it.p==2){
+    const r=T.res[T.i];
+    A.innerHTML='<div class="opts">'+'ABCD'.split('').map(l=>`<button data-l="${l}" class="${r&&r.pick==l?'on':''}">${l}</button>`).join('')+'</div>';
+    const pick=l=>{T.res[T.i]={pick:l,got:l==it.a?1:0};A.querySelectorAll('.opts button').forEach(b=>b.classList.toggle('on',b.dataset.l==l))};
+    A.querySelectorAll('.opts button').forEach(b=>b.onclick=()=>pick(b.dataset.l));
+    T.keys=e=>{const k=e.key.toUpperCase();if(k.length==1&&'ABCD'.includes(k))pick(k);else if(e.key=='Enter')$('#nx').click()};
+  }else{
+    A.innerHTML='<textarea id="ta" placeholder="Write your answer"></textarea>'; $('#ta').value=T.ans[T.i]; $('#ta').oninput=e=>{T.ans[T.i]=e.target.value}; T.keys=null;
+  }
+  $('#nx').onclick=()=>{if(T.i==T.list.length-1){const un=T.list.filter((x,k)=>x.p==2?!T.res[k]:!T.ans[k].trim()).length; if(!un||$('#nx').dataset.c){startMarking()}else{$('#nx').dataset.c=1;$('#nx').textContent=un+' unanswered. Submit anyway?'}}else{T.i++;show()}};
+  $('#pv').onclick=()=>{T.i--;show()};
+  $('#jmp').onchange=e=>{T.i=+e.target.value;show()};
+}
+function startMarking(){
+  if(timer){clearInterval(timer);timer=null}
+  T.phase='mark'; T.mk=T.list.map((x,k)=>k).filter(k=>T.list[k].p!=2); T.mi=0;
+  if(!T.mk.length)return finish();
+  show();
+}
+async function showMark(){
+  const k=T.mk[T.mi], it=T.list[k], r=T.res[k];
+  $('#nav').innerHTML='<button id="quit">Quit paper</button>'; $('#quit').onclick=()=>nav('papers');
+  app.innerHTML=`<div class="top"><span>Marking ${T.mi+1} of ${T.mk.length} written parts (multiple choice already marked)</span></div>
+  <div class="card">${EH(it)}<div id="qb"><p class="mu">Loading...</p></div>
+  <h2>Your answer</h2><div class="q card">${T.ans[k].trim()?esc(T.ans[k]):'(blank)'}</div><div id="ms"></div></div>`;
+  $('#qb').innerHTML=await body(it);
+  const rows=it.rows.length?it.rows:[['','No mark scheme found for this part.',0,'']];
+  $('#ms').innerHTML=`<h2>Mark scheme</h2><table><tr><th>Part</th><th>Answer</th><th>Marks</th><th>Guidance</th></tr>${rows.map(x=>`<tr><td>${esc(x[0])}</td><td class="msa">${esc(x[1]).replace(/ \/ /g,'\n')}</td><td>${x[2]}</td><td class="msa">${esc(x[3]).replace(/ \/ /g,'\n')}</td></tr>`).join('')}</table>
+  <h2>How many marks did you get?</h2><div class="row marks">${Array.from({length:Math.min(it.m,20)+1},(_,j)=>`<button data-m="${j}" class="${r&&r.got==j?'on':''}">${j}</button>`).join('')}</div><div id="fb"></div>`;
+  const nxt=()=>{$('#fb').innerHTML=`<div class="row"><button id="pv" ${T.mi?'':'disabled'}>Back</button><button class="pri" id="nx">${T.mi==T.mk.length-1?'Finish and see score':'Next'}</button></div>`;
+    $('#nx').onclick=()=>{if(T.mi==T.mk.length-1)finish();else{T.mi++;show()}};$('#pv').onclick=()=>{T.mi--;show()}};
+  $('#ms').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{T.res[k]={got:+b.dataset.m};$('#ms').querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('on',x==b));nxt()});
+  if(r)nxt();
+}
+const nextBtn=()=>`<div class="row"><button id="pv" ${T.i?'':'disabled'}>Back</button><button class="pri" id="nx">${T.i==T.list.length-1?'Finish':'Next'}</button></div>`;
+function bindNext(){const n=$('#nx'),p=$('#pv');if(n)n.onclick=()=>{if(T.i==T.list.length-1)finish();else{T.i++;show()}};if(p)p.onclick=()=>{T.i--;show()}}
+document.addEventListener('keydown',e=>{if(T&&T.keys&&document.activeElement.tagName!='TEXTAREA')T.keys(e)});
+function finish(force){
+  if(timer){clearInterval(timer);timer=null}
+  if(T.opt.must&&!force){const un=T.res.findIndex(r=>!r); if(un>=0){T.i=un;T.banner='Answer every question to unlock the site. This one is still open.';return show()}}
+  if(T.opt.must){clearMust()}
+  T.phase='done'; T.opt=Object.assign({},T.opt,{exam:false});
+  let e=0,tot=0; const byc={};
+  T.list.forEach((it,i)=>{
+    const r=T.res[i]; const got=r?Math.min(r.got,it.m):0; e+=got; tot+=it.m;
+    if(r){const s=store.items[it.id]||{e:0,t:0,n:0}; s.e=got;s.t=it.m;s.n++;s.ts=Date.now(); store.items[it.id]=s} // latest attempt
+    it.ch.forEach(c=>{const b=byc[c]||(byc[c]={e:0,t:0});b.e+=got;b.t+=it.m});
+  });
+  const dy=store.profile.days||(store.profile.days=[]); if(!dy.includes(today())){dy.push(today());store.profile.days=dy.slice(-200)}
+  save(); hello(); $('#nav').innerHTML=''; TABS.forEach(()=>{});
+  const pct=tot?Math.round(e/tot*100):0;
+  let h=`<h2>${esc(T.opt.title)}</h2><div class="big">${e} / ${tot} (${pct}%)</div><div class="pg"><i style="width:${pct}%"></i></div>`;
+  h+='<table><tr><th>Topic</th><th>Marks</th></tr>'+Object.entries(byc).sort((a,b)=>a[1].e/a[1].t-b[1].e/b[1].t).map(([c,b])=>`<tr><td>${c}. ${CH[c]}</td><td>${b.e} / ${b.t}</td></tr>`).join('')+'</table>';
+  h+='<h2>Questions</h2><table><tr><th>Question</th><th>Marks</th><th></th></tr>'+T.list.map((it,i)=>{const r=T.res[i];return `<tr><td>${sname(it)} ${qlabel(it)}</td><td>${r?Math.min(r.got,it.m):'skipped'} / ${it.m}</td><td><button data-r="${i}">Review</button></td></tr>`}).join('')+'</table>';
+  h+='<div class="row"><button id="again" class="pri">New test</button><button id="wk">Weak spots</button></div>';
+  app.innerHTML=h;
+  app.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{T.i=+b.dataset.r;show()});
+  $('#again').onclick=()=>nav('custom'); $('#wk').onclick=()=>nav('weak');
+  // after review, Next on last question returns to results via finish
+}
+
+function authScreen(msg){
+  $('#nav').innerHTML=''; $('#hello').textContent='';
+  app.innerHTML=`<div class="card" style="max-width:380px"><h2>Log in</h2>
+  <div class="row"><input id="em" type="email" placeholder="Email" autocomplete="email" style="width:100%;padding:8px;border:1px solid var(--ln);border-radius:6px;background:var(--card)"></div>
+  <div class="row"><input id="pw" type="password" placeholder="Password (6+ characters)" autocomplete="current-password" style="width:100%;padding:8px;border:1px solid var(--ln);border-radius:6px;background:var(--card)"></div>
+  <div class="row"><button class="pri" id="li">Log in</button><button id="su">Sign up</button></div><p class="mu" id="am">${esc(msg||'New here? Sign up, then wait for approval.')}</p></div>`;
+  const say=m=>$('#am').textContent=m;
+  $('#li').onclick=async()=>{say('Logging in...');const {data,error}=await SB.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value}); if(error)return say(error.message); afterLogin(data.session)};
+  $('#su').onclick=async()=>{say('Signing up...');const {data,error}=await SB.auth.signUp({email:$('#em').value.trim(),password:$('#pw').value}); if(error)return say(error.message);
+    if(data.session)afterLogin(data.session); else say('Check your email to confirm, then log in.')};
+}
+async function afterLogin(session){
+  UID=session.user.id; SBUSER=session.user.email; LSKEY='bioquiz.'+UID;
+  store={items:{},runs:[],profile:{}}; try{const r=localStorage.getItem(LSKEY); if(r) store=Object.assign(store,JSON.parse(r))}catch(e){} store.profile=store.profile||{};
+  $('#nav').innerHTML=''; app.innerHTML='<p class="mu">Loading questions...</p>';
+  try{await load()}catch(e){
+    app.innerHTML=`<div class="card"><h2>Not approved yet</h2><p>You are logged in as ${esc(SBUSER)}, but this account has not been approved. Ask the owner to approve this email, then log in again.</p><button id="so2">Log out</button></div>`;
+    $('#so2').onclick=async()=>{await SB.auth.signOut();location.reload()};
+  }
+}
+async function boot(){
+  if(!window.SB_CONFIG||!SB_CONFIG.url||SB_CONFIG.url.includes('YOUR')){app.innerHTML='<p>Edit config.js and paste in your Supabase project URL and anon key.</p>';return}
+  SB=supabase.createClient(SB_CONFIG.url,SB_CONFIG.key);
+  const {data}=await SB.auth.getSession();
+  if(data&&data.session)afterLogin(data.session); else authScreen();
+}
+boot();
+</script>
+</body>
+</html>
