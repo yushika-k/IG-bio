@@ -246,7 +246,7 @@ const inLog=it=>{const s=stat(it.id),x=Xg(it.id);if(x.nl)return false;if(x.tr||x
 const logList=()=>ALL.filter(inLog);
 function chAcc(c){let e=0,t=0;ALL.forEach(it=>{if(it.ch.includes(c)){const s=store.items[it.id];if(s){e+=s.e;t+=s.t}}});return t?e/t:null}
 const ct=t=>String(t||'').split('\n').filter(l=>!/^(ETIRW|TON|OD|NIGRAM|SIHT|NI|N)$/.test(l.trim())&&!/^\[Total:?\s*\d+\]$/.test(l.trim())).join('\n').trim();
-async function imgHTML(it){return `<div class="qimg"><img alt="question" src="${await binUrl(it.p,it.i)}"></div>`}
+async function imgHTML(it){try{return `<div class="qimg"><img alt="question" src="${await binUrl(it.p,it.i)}"></div>`}catch(e){return `<div class="q card"><b>Image file missing or unreadable:</b> img${it.p}_${it.i[0]}.bin (${esc((e&&e.message)||String(e))}). Upload that file to the quiz bucket.</div>`}}
 async function body(it){
   let h='';
   if(it.si!=null){const s=ST[it.p][it.si]; h+=s.i?await imgHTML({p:it.p,i:s.i}):`<div class="q card">${esc(ct(s.t))}</div>`}
@@ -498,8 +498,6 @@ function blockHTML(b,c){
    (b.ex?`<div class="ex">${bold(b.ex)}</div>`:'')+
    (b.svg||[]).map(v=>`<div class="dg">${v}</div>`).join('')+
    (b.qs||[]).map(q=>{const fig=prac||/^\(Figure/.test(q.q);const fid=q.fid||('4-'+q.id);return `<div class="pq"><div class="src">${esc(q.src)}</div><div class="qt">${esc(fig?(prac?'Practical question':'Figure or table question'):q.q)}</div><button class="sm ghost" data-qid="${esc(fid)}" ${fig?'data-auto="1"':''}>${fig?'Hide the original question':'Show the original question'}</button><div class="qo"></div><div class="mu" style="margin-top:6px">Mark scheme</div><ul class="ms">${q.ms.map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`}).join('')+
-   (b.flag?`<div class="flg"><b>Flag:</b> ${esc(b.flag)}</div>`:'')+
-   (!(b.qs||[]).length&&!b.flag?'<div class="flg"><b>Flag:</b> No past question found.</div>':'')+
    `<div class="row2">${qids?`<button class="sm" data-qz="${esc(qids)}">Quiz me on this point</button>`:''}<button class="sm tk g ${st==='g'?'on':''}" data-t="g">Got it</button><button class="sm tk rv ${st==='r'?'on rv':''}" data-t="r">Revisit</button></div></div>`;
 }
 function rvStats(c){const rv=P().rv||{};let g=0,r=0,n=0;(NOTES[c]||[]).forEach(s=>s.blocks.forEach(b=>{if(b.pts)return;n++;const v=(rv[rvKey(c,b)]||{}).s;if(v==='g')g++;else if(v==='r')r++}));return {g,r,n}}
