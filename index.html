@@ -272,7 +272,7 @@ function flagBar(el,it,opt){
       xx.ts=Date.now();save();draw();if(opt.onchange)opt.onchange()});};
   window.__fr=draw; draw();
 }
-async function annotate(it){
+async function annotate(it,pre){
   const x=X(it.id); let strokes=JSON.parse(JSON.stringify(x.sk||[])), col='#d62828', wd=2.2, erase=false, mode='draw';
   const ov=document.createElement('div'); ov.id='ann';
   ov.innerHTML=`<div class="tb"><button id="aclose">Close</button><button class="pri" id="asave">Save</button>
@@ -280,7 +280,7 @@ async function annotate(it){
    <button class="sm" id="aer">Eraser</button><button class="sm" id="aw">Thick</button><button class="sm" id="aun">Undo</button><button class="sm" id="acl">Clear</button><button class="sm" id="amd">Mode: draw</button></div>
    <div class="mu">${esc(sname(it))} ${qlabel(it)}. Draw with Apple Pencil or finger. Switch to scroll mode to move the page.</div>
    <div class="cv" id="cv"><div id="abody"><p class="mu">Loading...</p></div><canvas id="can"></canvas></div>
-   <h3>Notes</h3><textarea id="atx" placeholder="Why did I miss this? What is the trick?"></textarea>`;
+   <h3>Notes</h3><textarea id="atx" placeholder="${pre?'Rough work or notes':'Why did I miss this? What is the trick?'}"></textarea>`;
   document.body.appendChild(ov); document.body.style.overflow='hidden';
   $('#abody').innerHTML=await body(it); $('#atx').value=x.tx||'';
   const cv=$('#cv'),can=$('#can'),g=can.getContext('2d');
@@ -301,7 +301,7 @@ async function annotate(it){
   $('#amd').onclick=()=>{mode=mode=='draw'?'scroll':'draw';$('#amd').textContent='Mode: '+mode;can.style.pointerEvents=mode=='draw'?'auto':'none'};
   const close=()=>{ov.remove();document.body.style.overflow='';};
   $('#aclose').onclick=close;
-  $('#asave').onclick=()=>{const xx=X(it.id);xx.sk=strokes.slice(-400);xx.tx=$('#atx').value.slice(0,3000);if(xx.tx.trim()||xx.sk.length){xx.ad=1;xx.nl=0}else xx.ad=0;xx.ts=Date.now();save();close();if(window.__fr)window.__fr();if(window.__annDone)window.__annDone()};
+  $('#asave').onclick=()=>{const xx=X(it.id);xx.sk=strokes.slice(-400);xx.tx=$('#atx').value.slice(0,3000);if(!pre){if(xx.tx.trim()||xx.sk.length){xx.ad=1;xx.nl=0}else xx.ad=0}xx.ts=Date.now();save();close();if(window.__fr)window.__fr();if(window.__annDone)window.__annDone()};
 }
 function strokeOverlay(wrap,strokes){
   if(!strokes||!strokes.length)return;
@@ -606,7 +606,7 @@ async function show(){
     if(r){lock(r.pick)}else A.querySelectorAll('.opts button').forEach(b=>b.onclick=()=>{const got=b.dataset.l==it.a?1:0;commit(T.i,{pick:b.dataset.l,got});const xx=X(it.id);xx.pick=b.dataset.l;xx.sec=Math.round(T.sec[T.i]);xx.ts=Date.now();finishItem(it,got);lock(b.dataset.l)});
     T.keys=e=>{const k=e.key.toUpperCase();if('ABCD'.includes(k)&&k.length==1){const b=A.querySelector(`.opts button[data-l="${k}"]`);if(b&&!b.disabled)b.click()}else if(e.key=='Enter'){const n=$('#nx');if(n)n.click()}};
   }else{
-    A.innerHTML=`<textarea id="ta" placeholder="Optional: write your answer here to commit to it before looking"></textarea><div class="row"><button id="rv" class="pri">Show mark scheme</button></div><div id="ms"></div><div id="fb"></div>`;
+    A.innerHTML=`<textarea id="ta" placeholder="Optional: write your answer here to commit to it before looking"></textarea><div class="row"><button id="rv" class="pri">Show mark scheme</button><button id="dw">Draw or write on the question</button></div><div id="ms"></div><div id="fb"></div>`;
     if(T.ans[T.i])$('#ta').value=T.ans[T.i]; $('#ta').oninput=e=>{T.ans[T.i]=e.target.value};
     const reveal=()=>{
       $('#rv').disabled=true;
@@ -619,6 +619,7 @@ async function show(){
       nx.onclick=()=>{const got=T.res[T.i]?T.res[T.i].got:0;commit(T.i,{got});const xx=X(it.id);xx.sec=Math.round(T.sec[T.i]);if(T.ans[T.i].trim())xx.ans=T.ans[T.i].slice(0,2500);xx.ts=Date.now();finishItem(it,got);if(T.i==T.list.length-1)finish();else{T.i++;show()}};
       pv.onclick=()=>{lap();T.i--;show()};
     };
+    $('#dw').onclick=()=>annotate(it,true);
     $('#rv').onclick=reveal; if(r)reveal();
     T.keys=null;
   }
