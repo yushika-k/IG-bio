@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>IGCSE Biology quiz</title>
+<title>IGCSE Biology Stop</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <style>
@@ -92,7 +92,7 @@ footer{margin-top:40px;font-size:12px;color:var(--mu)}
 </head>
 <body>
 <main>
-<header><h1>IGCSE Biology quiz</h1><div id="hello" class="mu"></div></header>
+<header><h1>IGCSE Biology Stop</h1><div id="hello" class="mu"></div></header>
 <nav id="nav"></nav>
 <div id="app"><p class="mu">Loading questions...</p></div>
 </main>
@@ -519,6 +519,30 @@ function custom(pre){
   };
 }
 
+/* ---------- grades, targets, expected grade ---------- */
+const GB=[['A*',80],['A',70],['B',60],['C',50],['D',40],['E',30],['F',20],['G',10]], PW={2:.3,4:.5,6:.2};
+const gradeOf=pc=>{for(const [g,m] of GB)if(pc>=m)return g;return 'U'};
+const tgtPc=t=>{if(!t)return null;if(/%$/.test(t))return +t.slice(0,-1);const m={'A*':80,'A':70,'B':60,'C':50}[t];return m==null?null:m};
+const runsOf=p=>(P().runs||[]).filter(r=>r.p==p&&r.t);
+const accOf=a=>{const t=a.reduce((s,x)=>s+x.t,0);return t?a.reduce((s,x)=>s+x.e,0)/t:null};
+function trendOf(p){const r=runsOf(p);if(r.length<4)return null;const k=Math.min(5,Math.floor(r.length/2));return {d:(accOf(r.slice(-k))-accOf(r.slice(-2*k,-k)))*100,k}}
+function expPaper(p){const f=finesse(p);if(!f)return null;const r=runsOf(p);return r.length>=3?accOf(r.slice(-5))*.7+f.acc*.3:f.acc}
+function expOverall(){let w=0,s=0,have=[];[2,4,6].forEach(p=>{const e=expPaper(p);if(e!=null){w+=PW[p];s+=PW[p]*e;have.push(p)}});return w?{pc:100*s/w,have}:null}
+const arrow=t=>t==null?'<span class="mu">not enough sessions yet</span>':(Math.abs(t.d)<1?'flat':(t.d>0?'<b style="color:#15803d">up '+t.d.toFixed(1)+' pts</b>':'<b style="color:#b91c1c">down '+Math.abs(t.d).toFixed(1)+' pts</b>'))+' <span class="mu">vs the '+t.k+' sessions before</span>';
+function targetHTML(){
+  const p=P(),T=tgtPc(p.target),ex=expOverall();
+  const runs=(p.runs||[]).filter(r=>r.t).slice(-8).reverse();
+  let h=`<div class="card"><div class="top"><b style="color:var(--fg)">Where you stand</b><span class="mu">Target: ${p.target?esc(p.target):'not set (Profile)'}</span></div>`;
+  if(!ex)return h+'<p class="mu">Finish a test and your expected grade shows up here.</p></div>';
+  const g=gradeOf(ex.pc),gap=T==null?null:T-ex.pc;
+  h+=`<div class="top"><span class="big" style="font-size:34px;color:var(--fg)">${ex.pc.toFixed(1)}%</span><span style="font-size:22px;font-weight:650;color:var(--fg)">Expected ${g}</span></div>`;
+  if(gap!=null)h+=`<div class="mu">${gap>0?gap.toFixed(1)+' points below your target of '+esc(p.target):'You are at or above your target of '+esc(p.target)}${p.target&&/%$/.test(p.target)&&gap>0?' (the percentage is the weighted marks you are getting, 100% is full marks)':''}.</div>`;
+  h+='<div class="mu" style="margin-top:6px">By paper (weighted 30% P2, 50% P4, 20% P6)</div><table>'+[2,4,6].map(q=>{const e=expPaper(q);return `<tr><td>${PN[q]}</td><td>${e==null?'<span class="mu">no attempts</span>':Math.round(e*100)+'% ('+gradeOf(e*100)+')'}</td><td>${e==null?'':arrow(trendOf(q))}</td></tr>`}).join('')+'</table>';
+  if(ex.have.length<3)h+=`<div class="mu">Based on ${ex.have.map(q=>'P'+q).join(' and ')} only so far.</div>`;
+  if(runs.length)h+='<div class="mu" style="margin-top:8px">Most recent sessions</div><table><tr><th>Date</th><th>Paper</th><th>Marks</th><th>Score</th><th>Grade</th></tr>'+runs.map(r=>{const pc=100*r.e/r.t;return `<tr><td>${new Date(r.ts).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</td><td>P${r.p}</td><td>${r.e}/${r.t}</td><td>${Math.round(pc)}%</td><td>${gradeOf(pc)}</td></tr>`}).join('')+'</table>';
+  h+=`<details class="mu"><summary>How the expected grade is worked out</summary><p>Each paper's figure is 70% your last 5 sessions and 30% your overall accuracy on that paper, once you have 3 or more sessions. Before that it is overall accuracy. The papers are combined using the Extended weights (P2 30%, P4 50%, P6 20%). Grade lines are approximate: A* 80%, A 70%, B 60%, C 50%, D 40%, E 30%. Cambridge moves its real boundaries every session, so treat the grade as a guide and the percentage as the real number.</p></details></div>`;
+  return h;
+}
 /* ---------- finesse ---------- */
 function finesse(p){
   let e=0,t=0,n=0,slow=0,timed=0,slips=0,tricky=0;
@@ -535,7 +559,7 @@ function finesseHTML(){
     if(!f)return `<div class="card"><b>${PN[p]}</b><p class="mu">No attempts yet.</p></div>`;
     const bar=(l,v)=>v==null?`<div class="mu">${l}: no timing yet</div>`:`<div class="mu">${l} ${Math.round(v*100)}%</div><div class="bar"><i style="width:${Math.round(v*100)}%"></i></div>`;
     const spark=f.runs.length?`<div class="mu" style="margin-top:8px">Last ${f.runs.length} sessions</div><svg width="100%" height="34" viewBox="0 0 120 34" preserveAspectRatio="none">${f.runs.map((r,i)=>{const v=r.t?r.e/r.t:0,h=Math.max(2,v*30),w=120/6;return `<rect x="${i*w+3}" y="${32-h}" width="${w-6}" height="${h}" rx="2" fill="var(--ac)"/>`}).join('')}</svg>`:'';
-    return `<div class="card"><div class="top"><b style="color:var(--fg)">${PN[p]}</b><span class="big" style="font-size:28px;color:var(--fg)">${f.score}</span></div>${bar('Accuracy',f.acc)}${bar('Pace (within exam time per mark)',f.pace)}${bar('Precision (not losing marks to slips)',f.prec)}<div class="mu" style="margin-top:6px">${f.n} tried · ${f.slips} slips · ${f.tricky} tricky</div>${spark}</div>`}).join('')+'</div><details class="mu"><summary>How finesse is worked out</summary><p>Finesse is half accuracy, a quarter pace and a quarter precision. Pace is the share of questions you answered inside the exam time for their marks (1.1 min per mark in P2, 0.94 in P4, 1.5 in P6, with 15% slack). Precision drops each time you tag a miss as an accidental slip. Until you have timing data it is 65% accuracy and 35% precision.</p></details>';
+    return `<div class="card"><div class="top"><b style="color:var(--fg)">${PN[p]}</b><span class="big" style="font-size:28px;color:var(--fg)">${f.score}</span></div>${bar('Accuracy',f.acc)}${bar('Pace (within exam time per mark)',f.pace)}${bar('Precision (not losing marks to slips)',f.prec)}<div class="mu" style="margin-top:6px">${f.n} tried · ${f.slips} slips · ${f.tricky} tricky</div><div style="margin-top:6px">Expected grade <b>${gradeOf(expPaper(p)*100)}</b> <span class="mu">(${Math.round(expPaper(p)*100)}%)</span></div><div>Improvement: ${arrow(trendOf(p))}</div>${spark}</div>`}).join('')+'</div><details class="mu"><summary>How finesse is worked out</summary><p>Finesse is half accuracy, a quarter pace and a quarter precision. Pace is the share of questions you answered inside the exam time for their marks (1.1 min per mark in P2, 0.94 in P4, 1.5 in P6, with 15% slack). Precision drops each time you tag a miss as an accidental slip. Until you have timing data it is 65% accuracy and 35% precision. The expected grade and improvement lines come from your session history, see the Target tracker above for how they are worked out.</p></details>';
 }
 
 /* ---------- weak ---------- */
@@ -544,7 +568,7 @@ function weak(){
   for(let c=1;c<=21;c++){let e=0,t=0,n=0;ALL.forEach(it=>{if(it.ch.includes(c)){const s=store.items[it.id];if(s){e+=s.e;t+=s.t;n++}}});if(t)rows.push([c,e/t,n,t])}
   rows.sort((a,b)=>a[1]-b[1]);
   const fl={p:0,tr:false};
-  let h='<h2>Finesse tracker</h2>'+finesseHTML()+'<h2>Weak topics</h2>';
+  let h='<h2>Target tracker</h2>'+targetHTML()+'<h2>Finesse tracker</h2>'+finesseHTML()+'<h2>Weak topics</h2>';
   if(!rows.length)h+='<p class="mu">Nothing yet. Finish a test and your results by topic show up here.</p>';
   else h+='<table><tr><th>Topic</th><th>Score</th><th>Tried</th><th></th></tr>'+rows.map(([c,a,n])=>`<tr><td>${c}. ${CH[c]}</td><td><div class="bar"><i style="width:${Math.round(a*100)}%"></i></div>${Math.round(a*100)}%</td><td>${n}</td><td><button class="sm" data-c="${c}">Retest</button></td></tr>`).join('')+'</table>';
   h+=`<h2>Mistake log</h2><div class="row"><b>Show</b>${['all',2,4,6].map(p=>`<label class="chk"><input type="radio" name="lp" value="${p}" ${p=='all'?'checked':''}> ${p=='all'?'All papers':'Paper '+p}</label>`).join('')}<label class="chk"><input type="checkbox" id="ltr"> Tricky only</label></div>
@@ -667,7 +691,7 @@ function profile(){
   app.innerHTML=`<h2>Profile</h2><div class="card"><p class="mu" id="stt"></p>
   <div class="row"><label>Name <input id="pn" type="text" maxlength="40"></label>
   <label>First exam date <input id="pe" type="date"></label>
-  <label>Target grade <select id="pt"><option value="">-</option>${['A*','A','B','C'].map(g=>`<option>${g}</option>`).join('')}</select></label>
+  <label>Target grade <select id="pt"><option value="">-</option>${['100%','99%','A*','A','B','C'].map(g=>`<option>${g}</option>`).join('')}</select></label>
   <label>Daily goal (questions) <input id="pg" type="number" min="1" max="500" style="width:90px"></label></div>
   <div class="row"><button class="pri" id="ps">Save details</button><span id="pm" class="mu"></span></div></div>
   <div class="card"><b>Progress</b><p class="mu">Scores, mistake log, notes and drawings are saved per question and follow you across devices.</p><button id="rs2">Reset all progress</button> <span id="lo"></span></div>`;
