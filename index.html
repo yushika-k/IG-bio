@@ -621,9 +621,10 @@ function kwList(b){
       if((t.match(/\(/g)||[]).length!==(t.match(/\)/g)||[]).length)t=t.replace(/[()]/g,'');
       t=t.replace(/[\s,)(]+$/,'').replace(/^[\s,)(]+/,'');
       if(t.length<3||/^(avp|aw|ora|ecf)$/i.test(t)||/^\w+, \w+$/.test(t))return;
+      if(/\b(the|and|a|an|to|of|is|are|for|in|that|by|with)\s*,|,\s*(is|are|and|the|to|for)\b/i.test(t)||/^(in|the|and|of|to|for|is|are|it|they)\s/i.test(t)||/\b(the|and|of|to|is|a)$/i.test(t))return;
       const k=t.toLowerCase().replace(/[^a-z0-9]+/g,'');if(!k||seen.has(k))return;seen.add(k);
       const e=m.get(k);if(e)e.n++;else m.set(k,{t,n:1,o:order++})})})});
-  return [...m.values()].sort((a,b)=>b.n-a.n||a.o-b.o).slice(0,14);
+  return [...m.values()].filter(e=>e.n>1||e.t.split(' ').length>1).sort((a,b)=>b.n-a.n||a.o-b.o).slice(0,12);
 }
 function noteHTML(b,c){
   if(b.pts)return blockHTML(b,c);
