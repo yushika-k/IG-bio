@@ -68,6 +68,12 @@ th{color:var(--mu);font-weight:600;font-size:13px}
 .entry{border:1px solid var(--ln);border-radius:12px;padding:12px;margin:10px 0;background:var(--card)}
 .entry .head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .pt{margin:14px 0 22px;padding-bottom:6px}.syl{background:var(--card,rgba(128,128,128,.10));border-left:4px solid var(--ac,#3b82f6);padding:8px 12px;border-radius:6px}.syl .ref{font-weight:700}.lv{font-size:12px;border:1px solid var(--ln);border-radius:10px;padding:0 7px;margin-left:6px}.lv.sup{border-color:#b45309;color:#b45309}.dg svg{max-width:100%}.pq{border:1px solid var(--ln);border-radius:8px;padding:8px 12px;margin:10px 0}.pq .qt{margin:4px 0 6px;font-weight:600}.pq .ms{margin:2px 0 0 18px}.ex{margin:10px 2px 6px;line-height:1.55}.ex b{font-weight:650}.pt .row2{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.pt .row2 button{font-size:13px;padding:5px 10px}.pt .row2 button.on{border-color:var(--ok);color:var(--ok);font-weight:650}.pt .row2 button.on.rv{border-color:#b45309;color:#b45309}.lv.pr{border-color:#7c3aed;color:#7c3aed}.pgb{height:6px;background:rgba(128,128,128,.25);border-radius:4px;overflow:hidden;margin:6px 0}.pgb i{display:block;height:100%;background:var(--ok)}.flg{border:1px dashed #b45309;border-radius:8px;padding:6px 10px;margin:8px 0;font-size:14px}
+.vt{display:flex;gap:6px;margin:12px 0 4px}.vt button{padding:7px 14px}.vt button.on{background:var(--ac,#3b82f6);color:#fff;border-color:transparent}
+.nt{margin:18px 0 26px;padding:0 0 4px}.nt .nh{display:flex;align-items:center;gap:6px;margin:0 0 2px;font-size:13px;color:var(--mu)}.nt .nh .ref{font-weight:700;color:var(--fg)}
+.nt h4{font-size:17px;line-height:1.35;margin:2px 0 8px;font-weight:650}
+.nt .nbul{margin:4px 0 8px 2px;padding-left:20px;line-height:1.6;font-size:15.5px}.nt .nbul li{margin:6px 0}.nt .nbul b{font-weight:650}
+.nt .nkw{margin:10px 0 6px;padding:8px 12px;border:1px solid var(--ln);border-radius:8px}.nt .nkw .nk{font-size:13px;color:var(--mu);margin-bottom:2px}.nt .nkw ul{margin:4px 0 2px 16px;padding:0;font-size:14.5px;line-height:1.5}.nt .nkw li{margin:3px 0}.nt .nkw .ct{font-size:11px;border:1px solid var(--ln);border-radius:9px;padding:0 6px;margin-left:6px;color:var(--mu)}
+.nt .dg{margin:8px 0}
 .chh{font-size:19px;margin:22px 0 4px;border-bottom:1px solid var(--ln);padding-bottom:4px}
 .big{font-size:36px;font-weight:650;line-height:1.1}
 .notes ul{padding-left:20px;margin:6px 0}.notes li{margin:5px 0}
@@ -349,6 +355,80 @@ function logText(list){
       return `${sname(it)} ${qlabel(it)}${s?` (${s.e}/${s.t})`:''}\n- ${ans}${x.tx?'\n- Note: '+x.tx:''}`}).join('\n')}).join('\n\n');
 }
 
+
+/* ---------- export the mistake log as a .docx ---------- */
+const CRCT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRCT[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function zipStore(files){
+  const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+  files.forEach(f=>{const nm=enc.encode(f.name),d=f.data,crc=crc32(d);
+    const lh=new DataView(new ArrayBuffer(30));lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(12,0x21,true);lh.setUint32(14,crc,true);lh.setUint32(18,d.length,true);lh.setUint32(22,d.length,true);lh.setUint16(26,nm.length,true);
+    parts.push(new Uint8Array(lh.buffer),nm,d);
+    const ch=new DataView(new ArrayBuffer(46));ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(14,0x21,true);ch.setUint32(16,crc,true);ch.setUint32(20,d.length,true);ch.setUint32(24,d.length,true);ch.setUint16(28,nm.length,true);ch.setUint32(42,off,true);
+    cd.push(new Uint8Array(ch.buffer),nm);off+=30+nm.length+d.length});
+  const cdl=cd.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cdl,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cd,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+}
+const xe=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
+/* runs: array of [text,bold] ; o: {sz,col,b,a} */
+const wp=(runs,o)=>{o=o||{};if(typeof runs=='string')runs=[[runs,o.bold]];
+  return `<w:p><w:pPr><w:spacing w:before="${o.b||0}" w:after="${o.a==null?80:o.a}"/></w:pPr>${runs.map(([t,b])=>String(t).split('\n').map((ln,i)=>`<w:r><w:rPr>${b?'<w:b/>':''}${o.sz?`<w:sz w:val="${o.sz}"/>`:''}${o.col?`<w:color w:val="${o.col}"/>`:''}</w:rPr>${i?'<w:br/>':''}<w:t xml:space="preserve">${xe(ln)}</w:t></w:r>`).join('')).join('')}</w:p>`};
+const wimg=(rid,id,cx,cy)=>`<w:p><w:pPr><w:spacing w:after="120"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="img${id}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="img${id}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+function loadImg(u){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('image'));im.src=u})}
+async function itemPng(it,x){
+  const ims=[];let stemText=null;
+  if(it.si!=null){const s=ST[it.p][it.si];if(s.i)ims.push(await loadImg(await binUrl(it.p,s.i)));else stemText=ct(s.t)}
+  if(it.i)ims.push(await loadImg(await binUrl(it.p,it.i)));
+  if(!ims.length)return {stemText};
+  const W=Math.max(...ims.map(m=>m.naturalWidth)),hs=ims.map(m=>m.naturalHeight*W/m.naturalWidth),H=Math.round(hs.reduce((a,b)=>a+b,0));
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);
+  let y=0;ims.forEach((m,i)=>{g.drawImage(m,0,y,W,hs[i]);y+=hs[i]});
+  let drew=false;
+  if(x.sk&&x.sk.length&&stemText==null&&it.i){const k=W/700;g.lineCap='round';g.lineJoin='round';
+    x.sk.forEach(s=>{if(!s.p||s.er)return;g.strokeStyle=s.c;g.lineWidth=s.w*k;g.beginPath();for(let i=0;i<s.p.length;i+=2){const px=s.p[i]*W,py=s.p[i+1]*W;i?g.lineTo(px,py):g.moveTo(px,py)}if(s.p.length==2)g.lineTo(s.p[0]*W+.1,s.p[1]*W);g.stroke()});drew=true}
+  const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+  return {png:new Uint8Array(await blob.arrayBuffer()),w:W,h:H,drew,stemText,hadStrokes:!!(x.sk&&x.sk.length)};
+}
+function dlBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(a.href)},5000)}
+async function exportDoc(list,title,say){
+  if(!list.length){say('Nothing in the log to export.');return}
+  const byc={};list.forEach(it=>{const c=Math.min(...it.ch.concat([99]));(byc[c]=byc[c]||[]).push(it)});
+  const body=[],media=[],rels=[];let n=0,done=0;
+  body.push(wp(title,{bold:1,sz:36,a:60}));
+  body.push(wp(new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})+' · '+list.length+' question'+(list.length==1?'':'s'),{col:'666666',a:200}));
+  for(const c of Object.keys(byc).sort((a,b)=>a-b)){
+    body.push(wp(c==99?'Untagged':c+'. '+CH[c],{bold:1,sz:30,b:280,a:100}));
+    for(const it of byc[c].sort((a,b)=>sk(b.s)-sk(a.s))){
+      say('Building doc: '+(++done)+' of '+list.length+'...');
+      const x=Xg(it.id),s=stat(it.id);
+      body.push(wp([[sname(it)+' '+qlabel(it),1],[(s?'   scored '+s.e+'/'+s.t:'')+(x.tr?'   flagged tricky':''),0]],{sz:24,b:200,a:80}));
+      let im=null;try{im=await itemPng(it,x)}catch(e){}
+      if(im&&im.png){n++;const rid='rIdI'+n;media.push({name:'word/media/img'+n+'.png',data:im.png});rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/img${n}.png"/>`);
+        const cx=Math.min(6200000,im.w*9525),cy=Math.round(cx*im.h/im.w);body.push(wimg(rid,n,cx,cy));
+        if(im.hadStrokes&&!im.drew)body.push(wp('Your drawing on this question is saved on the site but could not be placed on this image.',{col:'888888',sz:18}))}
+      else if(!it.i){if(im&&im.stemText)body.push(wp(im.stemText));body.push(wp(ct(it.t||'')))}
+      else body.push(wp('The question image could not be loaded for this export.',{col:'888888',sz:18}));
+      if(x.ans)body.push(wp([['Your answer: ',1],[x.ans,0]]));
+      if(it.p==2)body.push(wp([['Correct answer: ',1],[it.a,0],[x.pick?'   (you picked '+x.pick+')':'',0]]));
+      else{body.push(wp('Mark scheme',{bold:1,b:60,a:40}));(it.rows||[]).forEach(r=>body.push(wp([[r[0]+' ('+r[2]+' mark'+(r[2]==1?'':'s')+'): ',1],[String(r[1]).replace(/\s*;\s*/g,'; ').trim(),0],[r[3]?'\nAlso: '+r[3]:'',0]],{a:60})))}
+      if(x.tx)body.push(wp([['My note: ',1],[x.tx,0]],{b:60}));
+      body.push(wp('',{a:120}));
+    }
+  }
+  const NS='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
+  const doc=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NS}><w:body>${body.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1000" w:right="1000" w:bottom="1000" w:left="1000" w:header="700" w:footer="700" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const enc=new TextEncoder(),H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const files=[
+   {name:'[Content_Types].xml',data:enc.encode(H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')},
+   {name:'_rels/.rels',data:enc.encode(H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')},
+   {name:'word/document.xml',data:enc.encode(doc)},
+   {name:'word/_rels/document.xml.rels',data:enc.encode(H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+rels.join('')+'</Relationships>')},
+   ...media];
+  const fn=title.replace(/[^\w .()-]+/g,'').trim().replace(/\s+/g,' ')||'Mistake log';
+  dlBlob(zipStore(files),fn+'.docx'); say('Done. Check your Downloads or the Files app.');
+}
+
 /* ---------- topics ---------- */
 function topics(){
   let at=0,te=0,tt=0;Object.values(store.items).forEach(v=>{at++;te+=v.e;tt+=v.t});
@@ -370,10 +450,11 @@ function chapter(c){
   tab='chapter'; window.scrollTo(0,0);
   const a=chAcc(c), log=logList().filter(i=>i.ch.includes(c)), n={2:0,4:0,6:0};ALL.forEach(i=>{if(i.ch.includes(c))n[i.p]++});
   app.innerHTML=`<button class="sm" id="bk">Back to topics</button><h2 style="margin-top:12px">${c}. ${CH[c]}</h2><div class="top"><span>P2 ${n[2]} · P4 ${n[4]} · P6 ${n[6]} questions${a==null?'':' · score '+Math.round(a*100)+'%'}</span></div>
-  <div class="row"><button class="pri" id="qz">Quiz me on this</button><button id="rv" ${NOTES[c]?'':'disabled'}>Revise notes</button><button id="rm" ${log.length?'':'disabled'}>Retest my ${log.length} mistakes</button></div>
+  <div class="row"><button class="pri" id="qz">Quiz me on this</button><button id="rv" ${NOTES[c]?'':'disabled'}>Revise notes</button><button id="rm" ${log.length?'':'disabled'}>Retest my ${log.length} mistakes</button><button id="xd" ${log.length?'':'disabled'}>Export log as doc</button></div><div class="mu" id="xm"></div>
   <h2>Mistake log</h2><div id="lg">${logHTML(log)}</div>`;
   $('#bk').onclick=()=>nav('topics'); $('#qz').onclick=()=>custom([c]); $('#rv').onclick=()=>revise(c);
   $('#rm').onclick=()=>start(shuffle(log.slice()).slice(0,20),{title:CH[c]+' mistakes'});
+  $('#xd').onclick=()=>exportDoc(log,'Mistake log '+c+' '+CH[c],m=>$('#xm').textContent=m);
   bindEntries($('#lg'),()=>{});
 }
 
@@ -467,7 +548,7 @@ function weak(){
   if(!rows.length)h+='<p class="mu">Nothing yet. Finish a test and your results by topic show up here.</p>';
   else h+='<table><tr><th>Topic</th><th>Score</th><th>Tried</th><th></th></tr>'+rows.map(([c,a,n])=>`<tr><td>${c}. ${CH[c]}</td><td><div class="bar"><i style="width:${Math.round(a*100)}%"></i></div>${Math.round(a*100)}%</td><td>${n}</td><td><button class="sm" data-c="${c}">Retest</button></td></tr>`).join('')+'</table>';
   h+=`<h2>Mistake log</h2><div class="row"><b>Show</b>${['all',2,4,6].map(p=>`<label class="chk"><input type="radio" name="lp" value="${p}" ${p=='all'?'checked':''}> ${p=='all'?'All papers':'Paper '+p}</label>`).join('')}<label class="chk"><input type="checkbox" id="ltr"> Tricky only</label></div>
-  <div class="row"><button class="pri" id="rw">Retest these</button><button id="cp">Copy as notes</button><span id="cpm" class="mu"></span></div><div id="lg"></div>
+  <div class="row"><button class="pri" id="rw">Retest these</button><button id="cp">Copy as notes</button><button id="xd">Export as doc</button><span id="cpm" class="mu"></span></div><div id="lg"></div>
   <h2>Removed from the log</h2><div id="rmv"></div>
   <div class="row"><button class="sm ghost" id="rs">Reset saved progress</button></div>`;
   app.innerHTML=h;
@@ -481,6 +562,7 @@ function weak(){
     $('#rmv').querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const x=X(b.dataset.u);x.nl=0;x.ts=Date.now();save();draw()})};
   app.querySelectorAll('input[name=lp],#ltr').forEach(x=>x.onchange=draw); draw();
   $('#rw').onclick=()=>{const l=cur();if(l.length)start(shuffle(l.slice()).slice(0,25),{title:'Mistake retest'})};
+  $('#xd').onclick=()=>exportDoc(cur(),'Mistake log',m=>$('#cpm').textContent=m);
   $('#cp').onclick=async()=>{const t=logText(cur());try{await navigator.clipboard.writeText(t);$('#cpm').textContent='Copied.'}catch(e){$('#cpm').textContent='Could not copy on this browser.'}};
   $('#rs').onclick=()=>{if($('#rs').dataset.s){store.items={};save();weak()}else{$('#rs').dataset.s=1;$('#rs').textContent='Click again to confirm'}};
 }
@@ -500,19 +582,51 @@ function blockHTML(b,c){
    (b.qs||[]).map(q=>{const fig=prac||/^\(Figure/.test(q.q);const fid=q.fid||('4-'+q.id);return `<div class="pq"><div class="src">${esc(q.src)}</div><div class="qt">${esc(fig?(prac?'Practical question':'Figure or table question'):q.q)}</div><button class="sm ghost" data-qid="${esc(fid)}" ${fig?'data-auto="1"':''}>${fig?'Hide the original question':'Show the original question'}</button><div class="qo"></div><div class="mu" style="margin-top:6px">Mark scheme</div><ul class="ms">${q.ms.map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`}).join('')+
    `<div class="row2">${qids?`<button class="sm" data-qz="${esc(qids)}">Quiz me on this point</button>`:''}<button class="sm tk g ${st==='g'?'on':''}" data-t="g">Got it</button><button class="sm tk rv ${st==='r'?'on rv':''}" data-t="r">Revisit</button></div></div>`;
 }
+
+let RV='n';try{RV=localStorage.getItem('bioquiz.rview')||'n'}catch(e){}
+function kwList(b){
+  const m=new Map();let order=0;
+  (b.qs||[]).forEach(q=>{const seen=new Set();(q.ms||[]).forEach(raw=>{
+    let line=String(raw).replace(/\s+/g,' ').trim();
+    if(line.length<4||line.length>220)return;
+    if(/^(any\s+\w+\s+(from|of)|avp|owtte|ecf|max\b|mark\b|note\b|ignore|reject|allow|accept|do not|not\s)/i.test(line))return;
+    if(/^[\d\s().]+$/.test(line))return;
+    line.split(/\s+\/\s+|\s*;\s*/).forEach(t=>{
+      t=t.replace(/^[\s(]*which\)\s*/i,'').replace(/^\d+\s+(?=\D)/,'').replace(/\s+(AW|ORA|ecf|OWTTE)\s*$/i,'').replace(/[\s\/:;,]+$/,'').replace(/^[\s\/,]+/,'').trim();
+      if(/^\(.*\)$/.test(t))t=t.slice(1,-1);
+      if((t.match(/\(/g)||[]).length!==(t.match(/\)/g)||[]).length)t=t.replace(/[()]/g,'');
+      t=t.replace(/[\s,)(]+$/,'').replace(/^[\s,)(]+/,'');
+      if(t.length<3||/^(avp|aw|ora|ecf)$/i.test(t)||/^\w+, \w+$/.test(t))return;
+      const k=t.toLowerCase().replace(/[^a-z0-9]+/g,'');if(!k||seen.has(k))return;seen.add(k);
+      const e=m.get(k);if(e)e.n++;else m.set(k,{t,n:1,o:order++})})})});
+  return [...m.values()].sort((a,b)=>b.n-a.n||a.o-b.o).slice(0,14);
+}
+function noteHTML(b,c){
+  if(b.pts)return blockHTML(b,c);
+  const lv=b.lvl==='S'?'Supplement':b.lvl==='C'?'Core':b.lvl;
+  const k=rvKey(c,b), st=((P().rv||{})[k]||{}).s, prac=b.lvl==='Practical';
+  const qids=(b.qs||[]).map(q=>q.fid||('4-'+q.id)).join(',');
+  const sents=(b.ex||'').replace(/([.!?])\s+(?=[A-Z*])/g,'$1\u0001').split('\u0001').map(x=>x.trim()).filter(Boolean);
+  const kw=kwList(b);
+  return `<div class="pt nt" data-k="${esc(k)}"><div class="nh"><span class="ref">${esc(b.ref)}</span><span class="lv ${b.lvl==='S'?'sup':prac?'pr':''}">${esc(lv)}</span></div><h4>${esc(b.syl)}</h4>`+
+   (sents.length?`<ul class="nbul">${sents.map(x=>`<li>${bold(x)}</li>`).join('')}</ul>`:'')+
+   (b.svg||[]).map(v=>`<div class="dg">${v}</div>`).join('')+
+   (kw.length?`<div class="nkw"><div class="nk">Mark scheme keywords${(b.qs||[]).length>1?' (the number shows how many past papers use it)':''}</div><ul>${kw.map(e=>`<li>${esc(e.t)}${e.n>1?`<span class="ct">x${e.n}</span>`:''}</li>`).join('')}</ul></div>`:'')+
+   `<div class="row2">${qids?`<button class="sm" data-qz="${esc(qids)}">Quiz me on this point</button>`:''}<button class="sm tk g ${st==='g'?'on':''}" data-t="g">Got it</button><button class="sm tk rv ${st==='r'?'on rv':''}" data-t="r">Revisit</button></div></div>`;
+}
 function rvStats(c){const rv=P().rv||{};let g=0,r=0,n=0;(NOTES[c]||[]).forEach(s=>s.blocks.forEach(b=>{if(b.pts)return;n++;const v=(rv[rvKey(c,b)]||{}).s;if(v==='g')g++;else if(v==='r')r++}));return {g,r,n}}
 function cnt(c,p){return ALL.filter(i=>i.p==p&&i.ch.includes(c)).length}
 function revise(c){
   tab='revise';
   const have=Object.keys(NOTES).map(Number).sort((a,b)=>a-b);
   if(!c){
-    app.innerHTML='<h2>Revise</h2><p class="mu">Chapter notes in syllabus order, with the paper, session and question for every point. More chapters can be added: send the notes file and it goes in here.</p><div class="grid">'+Object.keys(CH).map(k=>`<button class="tile" data-c="${k}" ${NOTES[k]?'':'disabled'}><span><span class="t1">${k}. ${CH[k]}</span><br><span class="mu">${NOTES[k]?(()=>{const t=rvStats(k);return t.n?t.g+' of '+t.n+' points done':'Notes ready'})():'No notes yet'}</span></span></button>`).join('')+'</div>';
+    app.innerHTML='<h2>Revise</h2><p class="mu">Chapter notes in syllabus order. Switch between clean notes and the full past-question view with mark schemes. More chapters can be added: send the notes file and it goes in here.</p><div class="grid">'+Object.keys(CH).map(k=>`<button class="tile" data-c="${k}" ${NOTES[k]?'':'disabled'}><span><span class="t1">${k}. ${CH[k]}</span><br><span class="mu">${NOTES[k]?(()=>{const t=rvStats(k);return t.n?t.g+' of '+t.n+' points done':'Notes ready'})():'No notes yet'}</span></span></button>`).join('')+'</div>';
     app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>revise(+b.dataset.c)); return;
   }
   window.scrollTo(0,0);
   const secs=NOTES[c]||[];
-  app.innerHTML=`<button class="sm" id="bk">All chapters</button><div class="notes"><h2 style="margin-top:12px">Chapter ${c} ${CH[c]}</h2><div class="row"><button class="pri" id="qz">Quiz me on this chapter</button><button id="q4">Paper 4 (${cnt(c,4)})</button><button id="q6" ${cnt(c,6)?'':'disabled'}>Paper 6 (${cnt(c,6)})</button><button id="q2" ${cnt(c,2)?'':'disabled'}>Paper 2 MCQ (${cnt(c,2)})</button></div><div id="prg"></div>`+
-   secs.map(s=>`<h2 class="chh">${esc(s.h)}</h2>`+s.blocks.map(b=>blockHTML(b,c)).join('')).join('')+'</div>';
+  app.innerHTML=`<button class="sm" id="bk">All chapters</button><div class="notes"><h2 style="margin-top:12px">Chapter ${c} ${CH[c]}</h2><div class="row"><button class="pri" id="qz">Quiz me on this chapter</button><button id="q4">Paper 4 (${cnt(c,4)})</button><button id="q6" ${cnt(c,6)?'':'disabled'}>Paper 6 (${cnt(c,6)})</button><button id="q2" ${cnt(c,2)?'':'disabled'}>Paper 2 MCQ (${cnt(c,2)})</button></div><div class="vt"><button id="vn" class="${RV=='n'?'on':''}">Notes</button><button id="vp" class="${RV=='p'?'on':''}">With past questions</button></div><div id="prg"></div>`+
+   secs.map(s=>`<h2 class="chh">${esc(s.h)}</h2>`+s.blocks.map(b=>(RV=='n'?noteHTML:blockHTML)(b,c)).join('')).join('')+'</div>';
   const bodyOf=async(bt)=>{
     const w=bt.nextElementSibling, it=BY[bt.dataset.qid]; if(!it){w.innerHTML='<p class="mu">Not found in the question bank.</p>';return}
     bt.dataset.l=bt.dataset.l||'Show the original question'; bt.textContent='Hide the original question'; w.innerHTML='<p class="mu">Loading...</p>'; w.innerHTML=await body(it)};
@@ -531,6 +645,8 @@ function revise(c){
   const qk=p=>{const l=ALL.filter(i=>i.p==p&&i.ch.includes(c));if(!l.length)return;start(shuffle(l.slice()).slice(0,15),{title:CH[c]+' '+PN[p]})};
   $('#q4').onclick=()=>qk(4);$('#q6').onclick=()=>qk(6);$('#q2').onclick=()=>qk(2);
   $('#bk').onclick=()=>revise(); $('#qz').onclick=()=>custom([c]);
+  const sv=v=>{RV=v;try{localStorage.setItem('bioquiz.rview',v)}catch(e){}revise(c)};
+  $('#vn').onclick=()=>sv('n'); $('#vp').onclick=()=>sv('p');
 }
 
 /* ---------- lock ---------- */
