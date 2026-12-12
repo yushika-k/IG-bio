@@ -187,14 +187,31 @@ window.profileExtra=function(){const lo=document.getElementById('lo');if(!docume
 const inp='style="width:100%"';
 function authScreen(msg){
   $('#nav').innerHTML=''; $('#hello').textContent='';
-  app.innerHTML=`<div class="card" style="max-width:400px"><h2 style="margin-top:0">Log in</h2>
+  app.innerHTML=`<div class="card" style="max-width:400px"><h2 style="margin-top:0">Sign up / Log in</h2>
   <div class="row"><input id="em" type="email" placeholder="Email" autocomplete="email" ${inp}></div>
   <div class="row"><input id="pw" type="password" placeholder="Password (6+ characters)" autocomplete="current-password" ${inp}></div>
-  <div class="row"><button class="pri" id="li">Log in</button><button id="su">Sign up</button></div><p class="mu" id="am">${esc(msg||'New here? Sign up, then log in.')}</p></div>`;
+  <div class="row" id="cer" style="display:none"><input id="em2" type="email" placeholder="Re-enter your email to confirm" autocomplete="off" ${inp}></div>
+  <div class="row"><button class="pri" id="li">Sign up / Log in</button></div><p class="mu" id="am">${esc(msg||'First time here? Just enter an email and a password you will remember and tap Log in. Your account is made automatically.')}</p></div>`;
   const say=m=>$('#am').textContent=m;
-  $('#li').onclick=async()=>{say('Logging in...');const {data,error}=await SB.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value}); if(error)return say(error.message); afterLogin(data.session)};
-  $('#su').onclick=async()=>{say('Signing up...');const {data,error}=await SB.auth.signUp({email:$('#em').value.trim(),password:$('#pw').value}); if(error)return say(error.message);
-    if(data.session)afterLogin(data.session); else say('Check your email to confirm, then log in.')};
+  const go=async()=>{
+    const email=$('#em').value.trim(),password=$('#pw').value;
+    if(!email||!password)return say('Enter your email and password.');
+    if(password.length<6)return say('Use a password with at least 6 characters.');
+    say('Logging in...');
+    let r=await SB.auth.signInWithPassword({email,password});
+    if(!r.error)return afterLogin(r.data.session);
+    if(!/invalid login|invalid credentials/i.test(r.error.message))return say(r.error.message);
+    if($('#cer').style.display=='none'){$('#cer').style.display='';$('#em2').focus();return say('No account found for this email, so we will make one. Re-enter your email above to confirm it is typed right, then tap the button again.')}
+    if($('#em2').value.trim().toLowerCase()!==email.toLowerCase())return say('The two emails do not match. Check for typos.');
+    say('Setting up your account...');
+    const u=await SB.auth.signUp({email,password});
+    if(u.error)return say(u.error.message);
+    if(u.data.session)return afterLogin(u.data.session);
+    if(u.data.user&&u.data.user.identities&&u.data.user.identities.length===0)return say('Wrong password for this email.');
+    say('Check your email to confirm, then log in again.');
+  };
+  $('#li').onclick=go;
+  ['#em','#pw'].forEach(i=>$(i).addEventListener('keydown',e=>{if(e.key==='Enter')go()}));
 }
 async function afterLogin(session){
   UID=session.user.id; SBUSER=session.user.email; LSKEY='bioquiz.v2.'+UID;
