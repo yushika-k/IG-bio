@@ -103,7 +103,15 @@ footer{margin-top:40px;font-size:12px;color:var(--mu)}
 .p6 .p6b{border-left:3px solid #b45309;padding-left:12px;margin-top:10px}.p6 .p6a{font-style:italic;margin:4px 0 8px}
 .p6 .p6g{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}.p6 .p6g>div{border:1px solid var(--ln);border-radius:8px;padding:8px 10px}@media(max-width:560px){.p6 .p6g{grid-template-columns:1fr}}
 .p6 .we{margin:10px 0;padding:8px 14px;border:1px solid var(--ln);border-left:4px solid #7c3aed;border-radius:8px}
-/*P6END*/</style>
+/*P6END*/
+.tg{cursor:pointer}.tg:hover{background:var(--ln)}
+#tutb{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:1000}#tutb.sp{background:transparent}
+.tuthl{position:relative;z-index:1001;box-shadow:0 0 0 4px #f59e0b,0 0 0 100vmax rgba(15,23,42,.55)!important;border-radius:10px}
+#tutc{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;width:min(580px,calc(100vw - 24px));z-index:1002;background:var(--card,#fff);border:1px solid var(--ln);border-radius:16px;padding:16px 18px;box-shadow:0 12px 44px rgba(0,0,0,.4);max-height:70vh;overflow:auto}#tutc.tpos{bottom:auto;top:14px}
+.tutn{font-size:12px;color:var(--mu);margin-bottom:2px}
+table.hm td{height:22px;border:2px solid var(--card,#fff)}table.hm th{font-size:11px;padding:2px 3px}.onlyprint{display:none}
+@media print{#nav,header,.noprint,#tutb,#tutc{display:none!important}.onlyprint{display:block}.card{box-shadow:none;break-inside:avoid}body{background:#fff}}
+</style>
 </head>
 <body>
 <main>
@@ -165,17 +173,17 @@ async function push(){
 async function initCloud(){
   try{
     for(let from=0;;from+=1000){
-      const {data,error}=await SB.from('progress').select('key,e,t,n,ts').range(from,from+999); if(error)throw error;
+      const {data,error}=await SB.from('progress').select('key,e,t,n,ts').eq('user_id',UID).range(from,from+999); if(error)throw error;
       data.forEach(v=>{const l=store.items[v.key]; if(!l||v.ts>(l.ts||0)) store.items[v.key]={e:v.e,t:v.t,n:v.n,ts:v.ts}; pushedI[v.key]=v.ts});
       if(data.length<1000)break;
     }
     const {data:pr}=await SB.from('profile').select('data').eq('user_id',UID).maybeSingle();
     if(pr&&pr.data){store.profile=mergeProfile(pr.data,store.profile);pushed.profile=JSON.stringify(pr.data)}
-    cloud=true; status='Saved to your account ('+SBUSER+')'; localSave(); push();
+    store.profile.email=SBUSER; cloud=true; status='Saved to your account ('+SBUSER+')'; localSave(); push();
   }catch(e){status='Saved on this device only (sync failed)'}
-  hello(); if(!T&&['topics','weak','profile'].includes(tab))nav(tab);
+  hello(); if(!T&&['topics','weak','profile'].includes(tab))nav(tab); maybeTours();
 }
-window.profileExtra=function(){const lo=document.getElementById('lo');if(lo){lo.innerHTML='<button id="so">Log out</button>';document.getElementById('so').onclick=async()=>{await SB.auth.signOut();location.reload()}}};
+window.profileExtra=function(){const lo=document.getElementById('lo');if(!document.getElementById('tnote'))app.insertAdjacentHTML('beforeend','<p class="mu" id="tnote">Your teacher can see your progress, scores and logged papers.</p>');if(lo){lo.innerHTML='<button id="so">Log out</button>';document.getElementById('so').onclick=async()=>{await SB.auth.signOut();location.reload()}}};
 const inp='style="width:100%"';
 function authScreen(msg){
   $('#nav').innerHTML=''; $('#hello').textContent='';
@@ -191,6 +199,7 @@ function authScreen(msg){
 async function afterLogin(session){
   UID=session.user.id; SBUSER=session.user.email; LSKEY='bioquiz.v2.'+UID;
   loadLocal();
+  try{const r=await SB.rpc('is_teacher');if(r.data===true&&!TABS.some(t=>t[0]=='teacher')){window.IS_TEACHER=true;window.START_TAB='teacher';TABS.unshift(['teacher','Teacher'])}}catch(e){}
   $('#nav').innerHTML=''; app.innerHTML='<p class="mu">Loading questions...</p>';
   try{await load()}catch(e){
     app.innerHTML=`<div class="card"><h2>Could not load</h2><p>You are logged in as ${esc(SBUSER)}, but the question files could not be loaded (${esc(e.message)}). If you are not approved yet, ask the owner. Otherwise check that the data files are uploaded to the quiz bucket.</p><button id="so2">Log out</button></div>`;
@@ -203,6 +212,212 @@ async function startApp(){
   const {data}=await SB.auth.getSession();
   if(data&&data.session)afterLogin(data.session); else authScreen();
 }
+/*TEACHER-START*/
+window.HAS_TEACHER=true;
+let TD=null, TN={}, TV={v:'class',sid:null,ch:null,sort:'name',filt:'all',q:'',anon:false};
+function withStore(st,fn){const old=store;store=st;try{return fn()}finally{store=old}}
+/* everything a student writes is untrusted: rebuild each profile from a whitelist of plain numbers and short strings */
+function tClean(pf){
+  pf=pf&&typeof pf=='object'?pf:{};
+  const num=v=>typeof v=='number'&&isFinite(v)?v:0, str=(v,n)=>typeof v=='string'?v.slice(0,n):'', dre=/^\d{4}-\d{2}-\d{2}$/;
+  const o={name:str(pf.name,40),email:str(pf.email,80),target:['100%','99%','A*','A','B','C'].includes(pf.target)?pf.target:'',exam:dre.test(pf.exam)?pf.exam:''};
+  o.days=(Array.isArray(pf.days)?pf.days:[]).filter(d=>typeof d=='string'&&dre.test(d)).slice(-300);
+  o.daily={};if(pf.daily&&typeof pf.daily=='object')Object.entries(pf.daily).forEach(([k,v])=>{if(dre.test(k))o.daily[k]=num(v)});
+  o.runs=(Array.isArray(pf.runs)?pf.runs:[]).filter(r=>r&&[2,4,6].includes(r.p)).map(r=>({ts:num(r.ts),p:r.p,e:num(r.e),t:num(r.t),sec:num(r.sec),n:num(r.n)})).slice(-300);
+  o.pl=(Array.isArray(pf.pl)?pf.pl:[]).filter(e=>e&&!e.del&&[2,4,6].includes(e.p)&&isFinite(e.got)&&isFinite(e.max)&&+e.max>0).map(e=>({id:str(e.id,20),ts:num(e.ts),d:dre.test(e.d)?e.d:'',p:e.p,s:str(e.s,40),got:+e.got,max:+e.max,mins:num(e.mins),note:str(e.note,200),
+    qs:(Array.isArray(e.qs)?e.qs:[]).filter(q=>q&&isFinite(q.got)&&isFinite(q.max)&&+q.max>0&&CH[q.ch]).map(q=>({q:str(q.q,10),ch:+q.ch,got:+q.got,max:+q.max}))}));
+  o.x={};if(pf.x&&typeof pf.x=='object')Object.entries(pf.x).forEach(([k,v])=>{if(!BY[k]||!v||typeof v!='object')return;
+    o.x[k]={h:(Array.isArray(v.h)?v.h:[]).filter(a=>Array.isArray(a)).map(a=>[num(a[0]),num(a[1]),num(a[2]),num(a[3])]).slice(-15),nl:!!v.nl,tr:!!v.tr,ad:!!v.ad,ts:num(v.ts),sec:num(v.sec)}});
+  return o;
+}
+async function tLoad(msg){
+  const items={},profs={};
+  const say=t=>{if(msg&&tab=='teacher')msg.textContent=t};
+  let total=null;
+  try{const r=await SB.from('progress').select('user_id',{count:'exact',head:true});if(r&&typeof r.count=='number')total=r.count}catch(e){}
+  const page=async from=>{const {data,error}=await SB.from('progress').select('user_id,key,e,t,n,ts').order('user_id').order('key').range(from,from+999);if(error)throw error;
+    data.forEach(v=>{if(typeof v.e!='number'||typeof v.t!='number')return;(items[v.user_id]=items[v.user_id]||{})[v.key]={e:v.e,t:v.t,n:v.n||1,ts:v.ts||0}});return data.length};
+  if(total){const starts=[];for(let f=0;f<total;f+=1000)starts.push(f);let done=0;
+    for(let i=0;i<starts.length;i+=5){await Promise.all(starts.slice(i,i+5).map(page));done+=Math.min(5,starts.length-i);say('Loading class data... '+Math.round(100*done/starts.length)+'%')}}
+  else for(let f=0;;f+=1000){if(await page(f)<1000)break}
+  const {data:pr,error:e2}=await SB.from('profile').select('user_id,data'); if(e2)throw e2;
+  pr.forEach(r=>{profs[r.user_id]=r.data||{}});
+  try{const {data:nt}=await SB.from('teacher_notes').select('student_id,note');TN={};(nt||[]).forEach(r=>TN[r.student_id]=String(r.note||'').slice(0,4000))}catch(e){TN={}}
+  const ids=[...new Set([...Object.keys(items),...Object.keys(profs)])].filter(id=>id!==UID);
+  TD=ids.map(id=>{const st={items:items[id]||{},profile:tClean(profs[id])};const s=tSum(st);s.id=id;s.st=st;
+    const pf=st.profile;s.name=pf.name||(pf.email?pf.email.split('@')[0].replace(/^./,c=>c.toUpperCase()):'Unnamed');s.email=pf.email;return s});
+  TD.sort((a,b)=>a.name.localeCompare(b.name));TD.forEach((s,i)=>s.idx=i+1);
+}
+function tSum(st){return withStore(st,()=>{
+  let e=0,t=0,n=0,last=0;const ch={};
+  Object.entries(st.items).forEach(([k,v])=>{const it=BY[k];if(!it)return;n++;e+=v.e;t+=v.t;if((v.ts||0)>last)last=v.ts;
+    it.ch.forEach(c=>{const b=ch[c]||(ch[c]={e:0,t:0});b.e+=v.e;b.t+=v.t})});
+  const days=st.profile.days||[];const ld=days.length?new Date(days[days.length-1]+'T12:00:00').getTime():0;
+  const ex=expOverall();
+  const runs=(st.profile.runs||[]).filter(r=>r.t).sort((a,b)=>a.ts-b.ts);
+  let imp=null;if(runs.length>=4){const k=Math.min(3,Math.floor(runs.length/2));imp=(accOf(runs.slice(-k))-accOf(runs.slice(-2*k,-k)))*100}
+  return {n,e,t,acc:t?e/t:null,last:Math.max(last,ld),ex,g:ex?gradeOf(ex.pc):null,ch,pl:plAll(),target:st.profile.target||'',streak:streak(),imp};
+})}
+const nm=s=>TV.anon?'Student '+s.idx:s.name;
+const tAgo=ts=>{if(!ts)return 'never';const d=Math.floor((Date.now()-ts)/864e5);return d<=0?'today':d==1?'yesterday':d+' days ago'};
+const tPc=v=>v==null?'-':Math.round(v*100)+'%';
+const tCol=a=>a>=.75?'var(--ok)':a>=.5?'var(--am)':'var(--no)';
+function tFlags(s){const now=Date.now(),wk=7*864e5,r=[];
+  if(!s.last)r.push('has not started');else if(s.last<now-wk)r.push('inactive for '+Math.floor((now-s.last)/864e5)+' days');
+  if(s.t>=30&&s.acc<.5)r.push('accuracy under 50% ('+tPc(s.acc)+')');
+  const tg=tgtPc(s.target);if(tg!=null&&s.ex&&s.ex.pc<tg-5)r.push('expected '+s.g+' against a target of '+s.target);
+  return r}
+function tChapAgg(){const cw={};TD.forEach(s=>Object.entries(s.ch).forEach(([c,b])=>{const a=cw[c]||(cw[c]={e:0,t:0,low:0,n:0});a.e+=b.e;a.t+=b.t;if(b.t>=4){a.n++;if(b.e/b.t<.6)a.low++}}));
+  return Object.entries(cw).filter(([c,b])=>b.t>=20).map(([c,b])=>({c:+c,acc:b.e/b.t,t:b.t,low:b.low,n:b.n})).sort((a,b)=>a.acc-b.acc)}
+function tMissed(filterCh){const qa={};TD.forEach(s=>Object.entries(s.st.items).forEach(([k,v])=>{const it=BY[k];if(!it||(filterCh&&!it.ch.includes(filterCh)))return;const a=qa[k]||(qa[k]={e:0,t:0,n:0});a.e+=v.e;a.t+=v.t;a.n++}));
+  const mn=Math.min(3,TD.length);
+  return Object.entries(qa).filter(([k,a])=>a.n>=mn&&a.t>0&&a.e<a.t).map(([k,a])=>({it:BY[k],acc:a.e/a.t,n:a.n})).sort((a,b)=>a.acc-b.acc||b.n-a.n)}
+const tQRows=l=>`<table><tr><th>Question</th><th>Chapter</th><th>Class accuracy</th><th>Students</th></tr>${l.map(r=>`<tr><td>${esc(sname(r.it))} ${esc(qlabel(r.it))}${r.it.t?'<div class="mu">'+esc(ct(r.it.t).slice(0,110))+'</div>':''}</td><td>${esc(CH[r.it.ch[0]]||'')}</td><td>${Math.round(r.acc*100)}%</td><td>${r.n}</td></tr>`).join('')}</table>`;
+function tGreeting(){
+  const S=TD,h=new Date().getHours(),part=h<12?'morning':h<17?'afternoon':'evening',n=(P().name||'').trim();
+  const act=S.filter(s=>s.last>Date.now()-7*864e5).length, fl=S.filter(s=>tFlags(s).length).length, cr=tChapAgg();
+  const bits=[`${act} of ${S.length} student${S.length==1?' was':'s were'} active in the last 7 days.`];
+  if(cr.length)bits.push(`The class is finding <b>${esc(CH[cr[0].c])}</b> hardest (${Math.round(cr[0].acc*100)}% accuracy).`);
+  bits.push(fl?`${fl} student${fl==1?'':'s'} may need a check-in.`:'Nobody needs a nudge right now.');
+  return `<div class="card" style="background:linear-gradient(135deg,var(--card),#e8f3f1)"><div style="font-size:24px;font-weight:700">Good ${part}${n?', '+esc(n):''}.</div><p style="margin:6px 0 0;line-height:1.55">${bits.join(' ')}</p></div>`;
+}
+function tClass(){
+  const S=TD,now=Date.now();
+  if(!S.length)return tGreetingEmpty();
+  const tot=S.reduce((o,s)=>({e:o.e+s.e,t:o.t+s.t}),{e:0,t:0});
+  const exs=S.filter(s=>s.ex),avgEx=exs.length?exs.reduce((a,s)=>a+s.ex.pc,0)/exs.length:null;
+  const act=S.filter(s=>s.last>now-7*864e5).length;
+  const days=[];for(let i=13;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');days.push([k,S.reduce((a,s)=>a+((s.st.profile.daily||{})[k]||0),0)])}
+  const mx=Math.max(1,...days.map(d=>d[1]));
+  let h=tGreeting();
+  h+=`<div class="stats" id="tstats"><div class="stat"><b>${S.length}</b><span class="mu">students</span></div><div class="stat"><b>${act}</b><span class="mu">active in last 7 days</span></div><div class="stat"><b>${tot.t?Math.round(100*tot.e/tot.t)+'%':'-'}</b><span class="mu">class accuracy</span></div><div class="stat"><b>${avgEx==null?'-':gradeOf(avgEx)}</b><span class="mu">average expected grade${avgEx==null?'':' ('+avgEx.toFixed(0)+'%)'}</span></div></div>`;
+  h+=`<div class="card"><b>Questions answered per day, whole class</b><div style="display:flex;gap:4px;align-items:flex-end;height:80px;margin-top:8px">${days.map(d=>`<div style="flex:1;text-align:center"><div title="${d[1]} questions" style="height:${Math.round(d[1]/mx*58)}px;background:var(--ac,#1f6f66);border-radius:3px 3px 0 0;min-height:${d[1]?2:0}px"></div><div class="mu" style="font-size:10px">${d[0].slice(8)}</div></div>`).join('')}</div></div>`;
+  const cr=tChapAgg();
+  if(cr.length){const f=cr.slice(0,3);
+    h+=`<div class="card" id="tfocus"><b>Suggested focus for your next lesson</b><p class="mu">The three chapters where the class is weakest. Tap one for who is struggling and which questions to go through.</p><div class="grid">${f.map(r=>`<div class="card tg" data-ch="${r.c}" style="margin:0"><b>${r.c}. ${esc(CH[r.c])}</b><div class="big" style="font-size:28px;color:${tCol(r.acc)}">${Math.round(r.acc*100)}%</div><div class="mu">${r.low} of ${r.n} students under 60%</div></div>`).join('')}</div></div>`}
+  const fl=S.map(s=>[s,tFlags(s)]).filter(x=>x[1].length);
+  h+=`<div class="card" id="tneed"><b>Needs attention</b>${fl.length?'<table>'+fl.map(([s,r])=>`<tr class="tg" data-sid="${s.id}"><td><b>${esc(nm(s))}</b></td><td>${r.map(esc).join('; ')}</td></tr>`).join('')+'</table>':'<p class="mu">Nobody is flagged right now.</p>'}</div>`;
+  const imp=S.filter(s=>s.imp!=null&&s.imp>=5).sort((a,b)=>b.imp-a.imp).slice(0,3),stk=S.filter(s=>s.streak>=3).sort((a,b)=>b.streak-a.streak).slice(0,3);
+  if(imp.length||stk.length)h+=`<div class="grid">${imp.length?`<div class="card" style="margin:0"><b>Most improved</b><p class="mu">Recent sessions against the ones before.</p>${imp.map(s=>`<div class="tg" data-sid="${s.id}">${esc(nm(s))} <b style="float:right;color:var(--ok)">+${s.imp.toFixed(0)} points</b></div>`).join('')}</div>`:''}${stk.length?`<div class="card" style="margin:0"><b>Longest streaks</b><p class="mu">Consecutive days with revision.</p>${stk.map(s=>`<div class="tg" data-sid="${s.id}">${esc(nm(s))} <b style="float:right">${s.streak} days</b></div>`).join('')}</div>`:''}</div>`;
+  h+=`<div class="card" id="tros"><div class="top"><b>Students</b><button class="sm ghost noprint" id="tcsv">Export CSV</button></div>
+  <div class="row noprint"><input id="tq" type="search" placeholder="Search a name" value="${esc(TV.q)}" style="flex:1;min-width:140px"><label>Sort <select id="tso">${[['name','Name'],['acc','Accuracy, low first'],['last','Least recently active'],['ex','Expected grade, low first'],['t','Marks done, most first']].map(([k,l])=>`<option value="${k}" ${TV.sort==k?'selected':''}>${l}</option>`).join('')}</select></label></div>
+  <div class="row noprint" id="tfl">${[['all','Everyone'],['att','Needs attention'],['ina','Inactive'],['tg','Below target'],['ok','On track']].map(([k,l])=>`<button class="sm ${TV.filt==k?'pri':''}" data-f="${k}">${l}</button>`).join('')}</div>
+  <div id="tlist" style="overflow-x:auto"></div></div>`;
+  const hm=Object.keys(CH);
+  h+=`<div class="card" id="theat"><b>Class heatmap</b><p class="mu">Every student against every chapter. Red is under 50%, amber is 50 to 74%, green is 75% and over, grey is not enough data. Tap a name for the student or a chapter number for the chapter.</p><div style="overflow-x:auto"><table class="hm"><tr><th></th>${hm.map(c=>`<th class="tg" data-ch="${c}" title="${esc(CH[c])}">${c}</th>`).join('')}</tr>${S.map(s=>`<tr><td class="tg" data-sid="${s.id}" style="white-space:nowrap"><b>${esc(nm(s))}</b></td>${hm.map(c=>{const b=s.ch[c];const a=b&&b.t>=3?b.e/b.t:null;return `<td class="tg" data-sid="${s.id}" title="${a==null?'not enough data':Math.round(a*100)+'%'}" style="background:${a==null?'var(--ln)':a>=.75?'#9fd3a8':a>=.5?'#f2d37a':'#e49a96'};min-width:26px"></td>`}).join('')}</tr>`).join('')}</table></div></div>`;
+  h+=`<div class="card" id="tweak"><b>Common weaknesses</b><p class="mu">Chapters ranked by class accuracy (needs 20 or more marks of data). Tap one to drill in.</p>`+(cr.length?`<table><tr><th>Chapter</th><th>Class accuracy</th><th></th><th>Students under 60%</th></tr>${cr.slice(0,10).map(r=>`<tr class="tg" data-ch="${r.c}"><td>${r.c}. ${esc(CH[r.c]||'')}</td><td>${Math.round(r.acc*100)}%</td><td><div class="bar"><i style="width:${Math.round(r.acc*100)}%;background:${tCol(r.acc)}"></i></div></td><td>${r.low} of ${r.n}</td></tr>`).join('')}</table>`:'<p class="mu">Not enough data yet.</p>')+'</div>';
+  const qr=tMissed().slice(0,10);
+  h+=`<div class="card"><b>Most missed questions</b><p class="mu">Questions that at least ${Math.min(3,S.length)} students attempted, lowest class accuracy first.</p>`+(qr.length?tQRows(qr):'<p class="mu">Not enough overlap yet.</p>')+'</div>';
+  const pa={};S.forEach(s=>s.pl.forEach(e=>{const a=pa[e.p]||(pa[e.p]={n:0,sum:0,st:new Set()});a.n++;a.sum+=100*e.got/e.max;a.st.add(s.id)}));
+  const pq={};S.forEach(s=>s.pl.forEach(e=>e.qs.forEach(q=>{const b=pq[q.ch]||(pq[q.ch]={l:0});b.l+=q.max-q.got})));
+  const pr=Object.entries(pq).filter(([c,b])=>b.l>0).sort((a,b)=>b[1].l-a[1].l).slice(0,6);
+  h+=`<div class="card"><b>Papers students logged themselves</b>`+(Object.keys(pa).length?`<table><tr><th>Paper</th><th>Logged</th><th>Students</th><th>Average</th><th>Grade</th></tr>${[2,4,6].filter(p=>pa[p]).map(p=>{const a=pa[p],av=a.sum/a.n;return `<tr><td>${PN[p]}</td><td>${a.n}</td><td>${a.st.size}</td><td>${av.toFixed(0)}%</td><td>${gradeOf(av)}</td></tr>`}).join('')}</table>`:'<p class="mu">No papers logged yet.</p>')+(pr.length?`<p class="mu" style="margin-top:10px">Chapters losing the most marks in those papers: ${pr.map(([c,b])=>`${c}. ${esc(CH[c]||'')} (${b.l} marks)`).join(', ')}</p>`:'')+'</div>';
+  return h;
+}
+function tGreetingEmpty(){return tGreeting()+'<div class="card"><p class="mu">No students have logged in and saved progress yet. Once they do, this page fills in by itself.</p></div>'}
+function tList(){
+  const now=Date.now();let L=TD.slice();
+  const q=TV.q.trim().toLowerCase();if(q)L=L.filter(s=>(s.name+' '+s.email).toLowerCase().includes(q));
+  const f=TV.filt;
+  L=L.filter(s=>f=='all'||(f=='att'&&tFlags(s).length)||(f=='ina'&&(!s.last||s.last<now-7*864e5))||(f=='tg'&&(()=>{const g=tgtPc(s.target);return g!=null&&s.ex&&s.ex.pc<g})())||(f=='ok'&&!tFlags(s).length));
+  const so={name:(a,b)=>a.name.localeCompare(b.name),acc:(a,b)=>(a.acc==null)-(b.acc==null)||a.acc-b.acc,last:(a,b)=>a.last-b.last,ex:(a,b)=>(a.ex==null)-(b.ex==null)||(a.ex&&a.ex.pc)-(b.ex&&b.ex.pc),t:(a,b)=>b.t-a.t}[TV.sort];
+  L.sort(so);
+  $('#tlist').innerHTML=L.length?`<table><tr><th>Name</th><th>Marks done</th><th>Accuracy</th><th>Expected</th><th>Target</th><th>Papers logged</th><th>Last active</th></tr>${L.map(s=>`<tr class="tg" data-sid="${s.id}"><td><b>${esc(nm(s))}</b></td><td>${s.t}</td><td>${tPc(s.acc)}</td><td>${s.g?s.g+' ('+s.ex.pc.toFixed(0)+'%)':'-'}</td><td>${esc(s.target||'-')}</td><td>${s.pl.length}</td><td>${tAgo(s.last)}</td></tr>`).join('')}</table>`:'<p class="mu">No students match.</p>';
+  bindNav($('#tlist'));
+}
+function tChapter(c){
+  const rows=TD.map(s=>({s,b:s.ch[c]})).filter(x=>x.b&&x.b.t>0).map(x=>({s:x.s,acc:x.b.e/x.b.t,t:x.b.t})).sort((a,b)=>a.acc-b.acc);
+  const tot=rows.reduce((o,r)=>({e:o.e+r.acc*r.t,t:o.t+r.t}),{e:0,t:0});
+  const mq=tMissed(c).slice(0,10);
+  let lost=0,of=0;TD.forEach(s=>s.pl.forEach(e=>e.qs.forEach(q=>{if(q.ch==c){lost+=q.max-q.got;of+=q.max}})));
+  let h=`<div class="row noprint"><button class="sm ghost" id="tback">Back to class</button></div><h2 style="margin-bottom:2px">${c}. ${esc(CH[c])}</h2><div class="mu">${tot.t?'Class accuracy '+Math.round(100*tot.e/tot.t)+'% from '+rows.length+' students':'No data yet'}${of?` · students lost ${lost} of ${of} marks on this chapter in papers they logged`:''}</div>`;
+  h+=`<div class="card"><b>Students, weakest first</b>${rows.length?`<table>${rows.map(r=>`<tr class="tg" data-sid="${r.s.id}"><td>${esc(nm(r.s))}</td><td>${Math.round(r.acc*100)}%</td><td><div class="bar"><i style="width:${Math.round(r.acc*100)}%;background:${tCol(r.acc)}"></i></div></td><td class="mu">${r.t} marks</td></tr>`).join('')}</table>`:'<p class="mu">Nobody has attempted this chapter.</p>'}</div>`;
+  h+=`<div class="card"><b>Questions the class got wrong most</b>${mq.length?tQRows(mq):'<p class="mu">Not enough overlap yet.</p>'}</div>`;
+  return h;
+}
+function tStudent(s){return withStore(s.st,()=>{
+  const p=P();
+  const chs=Object.keys(CH).map(c=>({c,a:chAcc(+c),t:(s.ch[c]||{}).t||0})).filter(x=>x.a!=null).sort((a,b)=>a.a-b.a);
+  const days=[];for(let i=13;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');days.push([k,(p.daily||{})[k]||0])}
+  const mx=Math.max(1,...days.map(d=>d[1]));
+  const tp=[];
+  const wk=chs.filter(x=>x.t>=4).slice(0,3),st=chs.filter(x=>x.t>=4&&x.a>=.7).slice(-2).reverse();
+  if(wk.length)tp.push('Weakest chapters: '+wk.map(x=>`${x.c}. ${esc(CH[x.c])} (${Math.round(x.a*100)}%)`).join(', ')+'.');
+  if(st.length)tp.push('Strongest: '+st.map(x=>`${x.c}. ${esc(CH[x.c])} (${Math.round(x.a*100)}%)`).join(', ')+'.');
+  tp.push(s.last?'Last active '+tAgo(s.last)+(s.streak>1?', on a '+s.streak+' day streak':'')+'.':'Has not started yet.');
+  const tg=tgtPc(s.target);if(tg!=null&&s.ex)tp.push(s.ex.pc>=tg?`On track for ${esc(s.target)} (expected ${s.g}).`:`Expected ${s.g} against a target of ${esc(s.target)}, ${(tg-s.ex.pc).toFixed(0)} points short.`);
+  if(s.imp!=null)tp.push(s.imp>=3?`Improving: recent sessions are ${s.imp.toFixed(0)} points up.`:s.imp<=-3?`Slipping: recent sessions are ${Math.abs(s.imp).toFixed(0)} points down.`:'Steady across recent sessions.');
+  const L=s.pl.slice().sort((a,b)=>(b.d||'').localeCompare(a.d||''));
+  let h=`<div class="row noprint"><button class="sm ghost" id="tback">Back to class</button><button class="sm" id="tprn">Print or save as PDF</button></div><h2 style="margin-bottom:2px">${esc(nm(s))}</h2><div class="mu">${TV.anon?'':esc(s.email)+(s.email?' · ':'')}target ${esc(s.target||'not set')} · last active ${tAgo(s.last)}${p.exam?' · first exam '+esc(p.exam):''}</div>`;
+  h+=`<div class="card" style="background:linear-gradient(135deg,var(--card),#e8f3f1)"><b>Talking points</b><ul style="margin:6px 0 0 18px;line-height:1.6">${tp.map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
+  h+=`<div class="stats"><div class="stat"><b>${s.t}</b><span class="mu">marks attempted</span></div><div class="stat"><b>${tPc(s.acc)}</b><span class="mu">overall accuracy</span></div><div class="stat"><b>${s.g||'-'}</b><span class="mu">expected grade</span></div><div class="stat"><b>${s.pl.length}</b><span class="mu">papers logged</span></div></div>`;
+  h+=`<div class="card noprint"><b>Your private note</b><p class="mu">Only you can see this. It is saved to your account.</p><textarea id="tnote" rows="3" maxlength="2000" style="width:100%" placeholder="e.g. spoke to her on Monday about enzymes, check Q4 next week">${esc(TN[s.id]||'')}</textarea><div class="row"><button class="pri sm" id="tnsv">Save note</button><span class="mu" id="tnm"></span></div></div>`;
+  if(TN[s.id])h+=`<div class="card onlyprint"><b>Teacher note</b><p>${esc(TN[s.id])}</p></div>`;
+  h+=targetHTML();
+  h+=`<div class="card"><b>Last 14 days</b><div style="display:flex;gap:4px;align-items:flex-end;height:70px;margin-top:8px">${days.map(d=>`<div style="flex:1;text-align:center"><div style="height:${Math.round(d[1]/mx*50)}px;background:var(--ac,#1f6f66);border-radius:3px 3px 0 0;min-height:${d[1]?2:0}px"></div><div class="mu" style="font-size:10px">${d[0].slice(8)}</div></div>`).join('')}</div></div>`;
+  h+=`<div class="card"><b>Accuracy by chapter</b>${chs.length?`<table>${chs.map(x=>`<tr><td>${x.c}. ${esc(CH[x.c])}</td><td>${Math.round(x.a*100)}%</td><td><div class="bar"><i style="width:${Math.round(x.a*100)}%;background:${tCol(x.a)}"></i></div></td></tr>`).join('')}</table>`:'<p class="mu">No questions attempted yet.</p>'}</div>`;
+  h+=weekHTML();
+  h+=recurHTML(logList()).replace(/<button[^>]*data-rt[^>]*>.*?<\/button>/g,'');
+  h+=finesseHTML();
+  h+=`<div class="card"><b>Logged papers</b>`+(L.length?`<table><tr><th>Date</th><th>Paper</th><th>Mark</th><th>Grade</th><th>Note</th></tr>${L.map(e=>{const pc=100*e.got/e.max;return `<tr><td>${esc(e.d)}</td><td>${PN[e.p]}${e.s?'<div class="mu">'+esc(e.s)+'</div>':''}</td><td>${e.got}/${e.max} (${pc.toFixed(0)}%)</td><td>${gradeOf(pc)}</td><td>${esc(e.note)}</td></tr>`}).join('')}</table>`:'<p class="mu">None logged.</p>')+'</div>';
+  return h;
+})}
+function bindNav(root){
+  root.querySelectorAll('[data-sid]').forEach(r=>r.onclick=()=>{TV.v='student';TV.sid=r.dataset.sid;tRender();window.scrollTo(0,0)});
+  root.querySelectorAll('[data-ch]').forEach(r=>r.onclick=()=>{TV.v='chapter';TV.ch=+r.dataset.ch;tRender();window.scrollTo(0,0)});
+}
+function tRender(){
+  if(tab!='teacher')return;
+  const stu=TV.v=='student'&&TD.find(x=>x.id==TV.sid);
+  const chp=TV.v=='chapter'&&TV.ch;
+  if(TV.v=='student'&&!stu)TV.v='class';
+  let h=`<div class="top noprint"><h2 style="margin:0">Teacher</h2><span><button class="sm ${TV.anon?'pri':''}" id="tanon" title="Hides student names so you can project this">Hide names</button> <button class="sm ghost" id="trf">Refresh</button> <button class="sm ghost" id="ttr">Tour</button></span></div>`;
+  h+=stu?tStudent(stu):chp?tChapter(TV.ch):tClass();
+  app.innerHTML=h;
+  bindNav(app);
+  const b=$('#tback');if(b)b.onclick=()=>{TV.v='class';tRender();window.scrollTo(0,0)};
+  $('#trf').onclick=()=>{TD=null;window.teacherView()};
+  $('#tanon').onclick=()=>{TV.anon=!TV.anon;tRender()};
+  $('#ttr').onclick=()=>window.teacherTour();
+  const pr=$('#tprn');if(pr)pr.onclick=()=>window.print();
+  const ns=$('#tnsv');if(ns)ns.onclick=async()=>{const m=$('#tnm');m.textContent='Saving...';
+    const {error}=await SB.from('teacher_notes').upsert({teacher_id:UID,student_id:stu.id,note:$('#tnote').value.slice(0,2000),updated_at:new Date().toISOString()});
+    if(error)m.textContent='Could not save ('+error.message+'). Has the teacher SQL been run?';else{TN[stu.id]=$('#tnote').value.slice(0,2000);m.textContent='Saved.'}};
+  if(TV.v=='class'&&TD.length){
+    tList();
+    $('#tq').oninput=e=>{TV.q=e.target.value;tList()};
+    $('#tso').onchange=e=>{TV.sort=e.target.value;tList()};
+    $('#tfl').querySelectorAll('button').forEach(b=>b.onclick=()=>{TV.filt=b.dataset.f;$('#tfl').querySelectorAll('button').forEach(x=>x.classList.toggle('pri',x==b));tList()});
+    const c=$('#tcsv');if(c)c.onclick=()=>{
+      const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+      const rows=[['Name','Email','Marks attempted','Accuracy %','Expected grade','Expected %','Target','Papers logged','Last active']].concat(TD.map(s=>[s.name,s.email,s.t,s.acc==null?'':Math.round(s.acc*100),s.g||'',s.ex?s.ex.pc.toFixed(0):'',s.target,s.pl.length,s.last?new Date(s.last).toISOString().slice(0,10):'']));
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='class_progress.csv';document.body.appendChild(a);a.click();a.remove();
+    };
+  }
+}
+window.teacherView=async function(){
+  app.innerHTML='<h2>Teacher</h2><p class="mu" id="tmsg">Loading class data...</p>';
+  if(!TD){try{await tLoad($('#tmsg'))}catch(e){if(tab=='teacher')app.innerHTML='<div class="card"><b>Could not load class data</b><p class="mu">'+esc(e.message||String(e))+'. Check that the teacher SQL was run and that your account is in the teacher_ids table.</p></div>';return}}
+  if(tab=='teacher')tRender();
+};
+window.teacherTour=async function(){
+  if(tab!='teacher')nav('teacher');
+  for(let i=0;i<300&&!(TD&&(document.querySelector('#tstats')||!TD.length));i++)await new Promise(r=>setTimeout(r,100));
+  const steps=[
+    {t:'Welcome',b:'This is your class dashboard. It shows how every student is doing, where the whole class is weak, and lets you open any student for a one page profile. Nothing here can be seen by students. What should the site call you?',
+      html:`<div class="row"><input id="tnm2" type="text" maxlength="40" placeholder="e.g. Ms Sharma" value="${esc(P().name||'')}" style="flex:1"></div>`,
+      onNext:c=>{const v=c.querySelector('#tnm2').value.trim();if(v){P().name=v;save();hello();tRender()}}},
+    {t:'The headline',sel:'#tstats',b:'A quick read of the class: how many are active, class accuracy and the average expected grade. The greeting above it summarises the week in a sentence.'},
+    {t:'Next lesson focus',sel:'#tfocus',b:'The three chapters where the class is weakest right now. Tap one to see which students are struggling and which questions to go through together.'},
+    {t:'Needs attention',sel:'#tneed',b:'Students who have gone quiet, are scoring under 50%, or are expected to land below their own target grade. Tap a name to open them.'},
+    {t:'Students',sel:'#tros',b:'Search, sort and filter the whole class. Try "Needs attention" or sort by least recently active. Tap any name for their profile.'},
+    {t:'Heatmap',sel:'#theat',b:'One glance at every student against every chapter. Red cells are where marks are being lost. Tap a chapter number to see just that chapter.'},
+    {t:'Student profiles',sel:'#tanon',b:'Open any student to get talking points for a conversation, their grade, chapter accuracy, recurring mistakes and logged papers. You can leave a private note that only you see, and print or save a one page PDF for a parent meeting. <b>Hide names</b> swaps names for numbers so you can project the class view safely.'}
+  ];
+  runTour(steps,()=>{tourDone('teacher')});
+};
+/*TEACHER-END*/
+
 /*BACKEND-END*/
 
 /* ---------- store ---------- */
@@ -219,7 +434,7 @@ function mergeProfile(r,l){
   const cl=Math.max(r.mustCleared||0,l.mustCleared||0); const cands=[r.must,l.must].filter(Boolean).sort((a,b)=>b.ts-a.ts);
   out.mustCleared=cl; out.must=(cands[0]&&cands[0].ts>cl)?cands[0]:null;
   const x={};for(const src of [r.x||{},l.x||{}])for(const [k,v] of Object.entries(src)){if(!x[k]||(v.ts||0)>(x[k].ts||0))x[k]=v}out.x=x;
-  const rv={};for(const src of [r.rv||{},l.rv||{}])for(const [k,v] of Object.entries(src)){if(!rv[k]||(v.ts||0)>(rv[k].ts||0))rv[k]=v}out.rv=rv;
+  const rv={};for(const src of [r.rv||{},l.rv||{}])for(const [k,v] of Object.entries(src)){if(!rv[k]||(v.ts||0)>(rv[k].ts||0))rv[k]=v}out.rv=rv;const pl={};for(const src of [r.pl||[],l.pl||[]])for(const v of src){if(!pl[v.id]||(v.ts||0)>(pl[v.id].ts||0))pl[v.id]=v}out.pl=Object.values(pl).slice(-400);out.tut=Object.assign({},r.tut,l.tut);
   const seen=new Set();out.runs=[...(r.runs||[]),...(l.runs||[])].filter(a=>{const k=a.ts+'-'+a.p;if(seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>a.ts-b.ts).slice(-300);
   const dl={};for(const src of [r.daily||{},l.daily||{}])for(const [k,v] of Object.entries(src))dl[k]=Math.max(dl[k]||0,v);out.daily=dl;
   out.last=((r.last&&l.last)?(r.last.ts>l.last.ts?r.last:l.last):(r.last||l.last))||null;
@@ -242,7 +457,7 @@ async function load(){
   const [a,b,c,s4,s6,nt]=await Promise.all([j('items2.json'),j('items4.json'),j('items6.json'),j('stems4.json'),j('stems6.json'),j('notes.json').catch(()=>({}))]);
   D[2]=a;D[4]=b;D[6]=c;ST[4]=s4;ST[6]=s6;NOTES=nt;
   ALL=[...a,...b,...c]; ALL.forEach(x=>{x.id=iid(x);BY[x.id]=x});
-  nav('topics'); hello(); initCloud();
+  nav(window.START_TAB||'topics'); hello(); if(typeof SB==='undefined'||!SB)setTimeout(maybeTours,600); initCloud();
 }
 async function binUrl(p,i){
   const key=p+':'+i[0]+':'+i[1]; if(urls[key])return urls[key];
@@ -251,14 +466,14 @@ async function binUrl(p,i){
 function preload(list){list.slice(0,6).forEach(it=>{if(it.i)binUrl(it.p,it.i)})}
 
 /* ---------- helpers ---------- */
-const TABS=[['topics','Topics'],['papers','Papers'],['custom','Custom test'],['weak','Weak spots'],['revise','Revise'],['profile','Profile']];
+const TABS=[['topics','Topics'],['papers','Papers'],['custom','Custom test'],['weak','Weak spots'],['plog','Paper log'],['revise','Revise'],['profile','Profile']];
 function nav(t){
   if(timer){clearInterval(timer);timer=null}
   T=null; tab=t; window.scrollTo(0,0);
   if(P().must&&BY[P().must.ids[0]]){lockScreen();return}
   $('#nav').innerHTML=TABS.map(([k,l])=>`<button class="${k==t||(k=='topics'&&t=='chapter')?'on':''}" data-t="${k}">${l}</button>`).join('');
   $('#nav').querySelectorAll('button').forEach(b=>b.onclick=()=>nav(b.dataset.t));
-  ({topics,papers,custom,weak,revise,profile})[t]();
+  ({topics,papers,custom,weak,plog,revise,profile,teacher:()=>window.teacherView&&window.teacherView()})[t]();
 }
 function ring(p,sz){sz=sz||56;const r=sz/2-5,c=2*Math.PI*r,col=p==null?'var(--ln)':p>=.75?'var(--ok)':p>=.5?'var(--am)':'var(--no)';
   return `<svg width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" aria-hidden="true"><circle cx="${sz/2}" cy="${sz/2}" r="${r}" fill="none" stroke="var(--ln)" stroke-width="5"/>${p==null?'':`<circle cx="${sz/2}" cy="${sz/2}" r="${r}" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${c*p} ${c}" transform="rotate(-90 ${sz/2} ${sz/2})"/>`}<text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="${sz*.26}" fill="currentColor">${p==null?'–':Math.round(p*100)}</text></svg>`}
@@ -790,6 +1005,121 @@ function lockScreen(){
 function clearMust(){P().must=null;P().mustCleared=Date.now();save()}
 
 /* ---------- profile ---------- */
+/*PLOG-START*/
+const PLMAX={2:40,4:80,6:40};
+const plAll=()=>(P().pl||[]).filter(e=>!e.del);
+function plog(){
+  const L=plAll().sort((a,b)=>(b.d||'').localeCompare(a.d||'')||b.ts-a.ts);
+  const pcOf=e=>100*e.got/e.max;
+  const cards=[2,4,6].map(p=>{
+    const l=L.filter(e=>e.p==p);
+    if(!l.length)return `<div class="card"><b>${PN[p]}</b><p class="mu">No papers logged yet.</p></div>`;
+    const avg=l.reduce((s,e)=>s+pcOf(e),0)/l.length, best=Math.max(...l.map(pcOf));
+    const rec=l.slice(0,3), rpc=rec.reduce((s,e)=>s+pcOf(e),0)/rec.length;
+    const old=[...l].reverse();
+    const spark=old.length>1?`<svg width="100%" height="34" viewBox="0 0 120 34" preserveAspectRatio="none">${old.slice(-10).map((e,i,a)=>{const w=120/a.length-3,h=Math.max(2,pcOf(e)/100*30);return `<rect x="${i*(120/a.length)+1}" y="${32-h}" width="${w}" height="${h}" rx="2" fill="var(--ac,#1f6f66)"/>`}).join('')}</svg>`:'';
+    return `<div class="card"><div class="top"><b style="color:var(--fg)">${PN[p]}</b><span class="big" style="font-size:28px;color:var(--fg)">${gradeOf(rpc)}</span></div>
+    <div class="mu">${l.length} logged · average ${avg.toFixed(0)}% · best ${best.toFixed(0)}%</div><div class="mu">Latest 3 average ${rpc.toFixed(0)}% (${gradeOf(rpc)})</div>${spark}</div>`;
+  }).join('');
+  const lost={};
+  L.forEach(e=>(e.qs||[]).forEach(q=>{const b=lost[q.ch]||(lost[q.ch]={l:0,m:0,n:0});b.l+=q.max-q.got;b.m+=q.max;b.n++}));
+  const lr=Object.entries(lost).filter(([c,b])=>b.l>0).sort((a,b)=>b[1].l-a[1].l).slice(0,8);
+  const chOpts=Object.entries(CH).map(([k,v])=>`<option value="${k}">${k}. ${esc(v)}</option>`).join('');
+  let h=`<h2>Paper log</h2><p class="mu">Log marks from papers you did on paper or as a mock. Add the marks per question with its chapter and this page shows which chapters are costing you marks.</p><div class="grid">${cards}</div>`;
+  h+=`<div class="card"><b>Log a paper</b>
+  <div class="row"><label>Paper <select id="plp">${[2,4,6].map(p=>`<option value="${p}">${PN[p]}</option>`).join('')}</select></label>
+  <label>Date done <input id="pld" type="date"></label>
+  <label>Which paper <input id="pls" type="text" maxlength="40" placeholder="e.g. Oct/Nov 2024 P42"></label></div>
+  <div class="row"><label>Marks got <input id="plg" type="number" min="0" step="0.5" style="width:90px"></label>
+  <label>Out of <input id="plm" type="number" min="1" style="width:90px"></label>
+  <label>Minutes taken <input id="plt" type="number" min="1" style="width:90px"></label></div>
+  <details style="margin:8px 0"><summary><b>Marks per question (optional, recommended)</b></summary>
+  <p class="mu">One row per question you want tracked. Leave the total blank only if you list every question, then it adds up from these.</p>
+  <div id="plrows"></div><div class="row"><button class="sm ghost" id="pladd">Add question row</button></div></details>
+  <div class="row"><label style="flex:1">Note to self <input id="pln" type="text" maxlength="200" style="width:100%" placeholder="what went wrong, what to fix"></label></div>
+  <div class="row"><button class="pri" id="plsv">Save paper</button><span id="plmsg" class="mu"></span></div></div>`;
+  if(lr.length)h+=`<div class="card"><b>Chapters costing you the most marks</b><p class="mu">From the questions you broke down across all logged papers.</p><table><tr><th>Chapter</th><th>Marks lost</th><th>Of</th><th></th></tr>${lr.map(([c,b])=>`<tr><td>${c}. ${esc(CH[c]||'')}</td><td>${b.l}</td><td>${b.m}</td><td><div class="bar"><i style="width:${Math.round(100*b.l/b.m)}%;background:var(--no)"></i></div></td></tr>`).join('')}</table></div>`;
+  h+=`<h2>Logged papers</h2>`+(L.length?L.map(e=>{const pc=pcOf(e);
+    return `<details class="card"><summary><b>${esc(e.s||PN[e.p])}</b> <span class="mu">${PN[e.p]} · ${esc(e.d||'')}</span> <b style="float:right">${e.got}/${e.max} · ${pc.toFixed(0)}% · ${gradeOf(pc)}</b></summary>
+    ${e.mins?`<div class="mu">${e.mins} minutes${e.p&&PERMARK[e.p]?` (about ${(e.mins/e.max).toFixed(2)} min per mark)`:''}</div>`:''}
+    ${e.note?`<p>${esc(e.note)}</p>`:''}
+    ${(e.qs&&e.qs.length)?`<table><tr><th>Q</th><th>Chapter</th><th>Marks</th></tr>${e.qs.map(q=>`<tr><td>${esc(q.q||'')}</td><td>${q.ch?q.ch+'. '+esc(CH[q.ch]||''):''}</td><td>${q.got}/${q.max}</td></tr>`).join('')}</table>`:'<p class="mu">No question breakdown.</p>'}
+    <div class="row"><button class="sm ghost pldel" data-id="${e.id}">Delete</button></div></details>`}).join(''):'<p class="mu">Nothing logged yet.</p>');
+  app.innerHTML=h;
+  const rows=$('#plrows');
+  const addRow=()=>{const d=document.createElement('div');d.className='row plr';d.innerHTML=`<input class="qq" placeholder="Q" style="width:70px"><select class="qc">${chOpts}</select><input class="qg" type="number" min="0" step="0.5" placeholder="got" style="width:70px"><input class="qx" type="number" min="1" placeholder="out of" style="width:80px"><button class="sm ghost qd" type="button">x</button>`;d.querySelector('.qd').onclick=()=>d.remove();rows.appendChild(d)};
+  $('#pladd').onclick=addRow;
+  $('#pld').value=today();
+  const setMax=()=>{if(!$('#plm').dataset.u)$('#plm').value=PLMAX[+$('#plp').value]};
+  $('#plp').onchange=setMax;$('#plm').oninput=()=>$('#plm').dataset.u=1;setMax();
+  $('#plsv').onclick=()=>{
+    const say=m=>$('#plmsg').textContent=m;
+    const qs=[...rows.querySelectorAll('.plr')].map(r=>({q:r.querySelector('.qq').value.trim(),ch:+r.querySelector('.qc').value,got:parseFloat(r.querySelector('.qg').value),max:parseFloat(r.querySelector('.qx').value)})).filter(q=>q.max>0&&q.got>=0&&q.got<=q.max);
+    let got=parseFloat($('#plg').value);const max=parseFloat($('#plm').value);
+    if(isNaN(got)&&qs.length)got=qs.reduce((s,q)=>s+q.got,0);
+    if(isNaN(got)||!(max>0))return say('Enter the marks you got and what it was out of.');
+    if(got<0||got>max)return say('Marks got must be between 0 and the total.');
+    const e={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),ts:Date.now(),d:$('#pld').value||today(),p:+$('#plp').value,s:$('#pls').value.trim(),got,max,qs,note:$('#pln').value.trim()};
+    const m=parseFloat($('#plt').value);if(m>0)e.mins=m;
+    const p=P();p.pl=(p.pl||[]).concat([e]);bump(0);save();plog();
+  };
+  app.querySelectorAll('.pldel').forEach(b=>b.onclick=ev=>{ev.preventDefault();if(b.dataset.s){const e=(P().pl||[]).find(x=>x.id==b.dataset.id);if(e){e.del=1;e.ts=Date.now()}save();plog()}else{b.dataset.s=1;b.textContent='Click again to delete'}});
+}
+/*PLOG-END*/
+
+/*TOUR-START*/
+function runTour(steps,done){
+  ['tutb','tutc'].forEach(i=>{const o=document.getElementById(i);if(o)o.remove()});
+  document.querySelectorAll('.tuthl').forEach(e=>e.classList.remove('tuthl'));
+  const bk=document.createElement('div');bk.id='tutb';document.body.appendChild(bk);
+  const c=document.createElement('div');c.id='tutc';document.body.appendChild(c);
+  let i=0,hl=null;
+  const clear=()=>{if(hl){hl.classList.remove('tuthl');hl=null}};
+  const end=ok=>{clear();bk.remove();c.remove();if(done)done(ok)};
+  const show=async()=>{
+    clear();const s=steps[i];
+    if(s.nav)nav(s.nav);
+    if(s.go)await s.go();
+    bk.className=s.sel?'sp':'';
+    c.className='';
+    c.innerHTML=`<div class="tutn">${i+1} of ${steps.length}</div><b style="font-size:17px">${s.t}</b><div style="margin:6px 0 10px;line-height:1.5">${s.b}</div>${s.html||''}<div class="row" style="margin-top:6px"><button class="sm ghost" id="tsk">Skip tour</button><span style="flex:1"></span>${i?'<button class="sm" id="tbk">Back</button>':''}<button class="pri" id="tnx">${i==steps.length-1?'Finish':'Next'}</button></div>`;
+    if(s.after)s.after(c);
+    setTimeout(()=>{
+      if(s.sel){const el=document.querySelector(s.sel);if(el){hl=el;el.classList.add('tuthl');el.scrollIntoView({block:'center',behavior:'smooth'});
+        setTimeout(()=>{const r=el.getBoundingClientRect();c.className=(r.top+r.height/2>innerHeight*.5)?'tpos':''},450)}}
+      else window.scrollTo({top:0,behavior:'smooth'});
+    },80);
+    c.querySelector('#tsk').onclick=()=>end(false);
+    const b=c.querySelector('#tbk');if(b)b.onclick=()=>{i--;show()};
+    c.querySelector('#tnx').onclick=()=>{if(s.onNext&&s.onNext(c)===false)return;if(i==steps.length-1)end(true);else{i++;show()}};
+  };
+  show();
+}
+const SUBJ=/Physics/.test((document.querySelector('header h1')||{}).textContent||'')?'Physics':'Biology';
+function tourDone(k){const p=P();p.tut=Object.assign({},p.tut,{[k]:Date.now()});save()}
+function studentTour(){
+  const ph=SUBJ=='Physics';
+  const steps=[
+    {t:'Welcome',b:`This is your own ${SUBJ} revision site. It has every past paper question with its mark scheme, notes in syllabus order, and tools that track what you keep getting wrong. The tour takes about a minute.`},
+    {t:'Topics',sel:'#nav [data-t=topics]',nav:'topics',b:'Pick a chapter. Each one has <b>Notes</b> in syllabus order with diagrams, and the real past questions for that chapter. Questions show the mark scheme wording after you answer.'},
+    {t:'Papers',sel:'#nav [data-t=papers]',nav:'papers',b:'Do whole papers or single years in exam conditions, with a timer if you want one. Paper 2, 4 and 6 are all in here.'},
+    {t:'Custom test',sel:'#nav [data-t=custom]',nav:'custom',b:'Build your own test from the chapters and papers you choose. Good for the night before a topic test.'},
+    {t:'Weak spots',sel:'#nav [data-t=weak]',nav:'weak',b:'Your mistake log lives here. It sorts by recurring topics so you can see what keeps costing you marks, and the "This week" box shows how you are trending. Add your own notes and drawings to any mistake.'},
+    {t:'Paper log',sel:'#nav [data-t=plog]',nav:'plog',b:'Did a paper on paper or a school mock? Log the marks here, ideally per question with its chapter, and it shows which chapters are costing you the most marks.'},
+    {t:'Revise',sel:'#nav [data-t=revise]',nav:'revise',b:ph?'Notes, the formula sheet and drill, and a Paper 6 guide with every question type and an experiment bank.':'Notes, and a Paper 6 guide with every question type and an experiment bank.'},
+    {t:'Set up your profile',sel:'#nav [data-t=profile]',nav:'profile',b:`Last step. Your name${window.HAS_TEACHER?' is what your teacher sees, so use your real one':''}. The target grade and exam date power the expected grade and countdown.${window.HAS_TEACHER?'<br><b>Your teacher can see your progress, scores and logged papers.</b>':''}`,
+      html:`<div class="row"><label>Name <input id="tn" type="text" maxlength="40" value="${esc(P().name||'')}"></label><label>Target <select id="tt"><option value="">-</option>${['100%','99%','A*','A','B','C'].map(g=>`<option ${P().target==g?'selected':''}>${g}</option>`).join('')}</select></label><label>First exam <input id="te" type="date" value="${esc(P().exam||'')}"></label></div>`,
+      onNext:c=>{const p=P();const n=c.querySelector('#tn').value.trim();if(n)p.name=n;p.target=c.querySelector('#tt').value;p.exam=c.querySelector('#te').value;save();hello()}}
+  ];
+  runTour(steps,()=>{tourDone('student');nav('topics')});
+}
+function maybeTours(){
+  const t=P().tut||{};
+  if(window.IS_TEACHER){if(!t.teacher&&window.teacherTour)window.teacherTour()}
+  else if(!t.student)studentTour();
+}
+/*TOUR-END*/
+
 function profile(){
   const p=P();
   app.innerHTML=`<h2>Profile</h2><div class="card"><p class="mu" id="stt"></p>
@@ -798,11 +1128,12 @@ function profile(){
   <label>Target grade <select id="pt"><option value="">-</option>${['100%','99%','A*','A','B','C'].map(g=>`<option>${g}</option>`).join('')}</select></label>
   <label>Daily goal (questions) <input id="pg" type="number" min="1" max="500" style="width:90px"></label></div>
   <div class="row"><button class="pri" id="ps">Save details</button><span id="pm" class="mu"></span></div></div>
-  <div class="card"><b>Progress</b><p class="mu">Scores, mistake log, notes and drawings are saved per question and follow you across devices.</p><button id="rs2">Reset all progress</button> <span id="lo"></span></div>`;
+  <div class="card"><b>Progress</b><p class="mu">Scores, mistake log, notes and drawings are saved per question and follow you across devices.</p><button id="tutr" class="sm">Replay tutorial</button> <button id="rs2">Reset all progress</button> <span id="lo"></span></div>`;
   $('#stt').textContent='Status: '+status;
   $('#pn').value=p.name||'';$('#pe').value=p.exam||'';$('#pt').value=p.target||'';$('#pg').value=p.goal||20;
   $('#ps').onclick=()=>{Object.assign(P(),{name:$('#pn').value.trim(),exam:$('#pe').value,target:$('#pt').value,goal:Math.max(1,+$('#pg').value||20)});save();hello();$('#pm').textContent='Saved.'};
   $('#rs2').onclick=()=>{if($('#rs2').dataset.s){store.items={};P().x={};P().runs=[];P().daily={};P().last=null;save();$('#rs2').textContent='Done'}else{$('#rs2').dataset.s=1;$('#rs2').textContent='Click again to confirm'}};
+  $('#tutr').onclick=()=>studentTour();
   if(window.profileExtra)window.profileExtra();
 }
 
