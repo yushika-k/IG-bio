@@ -480,7 +480,7 @@ async function binUrl(p,i){
   const key=p+':'+i[0]+':'+i[1]; if(urls[key])return urls[key];
   urls[key]=getRange('img'+p+'_'+i[0],i[1],i[2]).then(b=>URL.createObjectURL(new Blob([b],{type:'image/webp'}))); return urls[key];
 }
-function preload(list){list.slice(0,6).forEach(it=>{if(it.i)binUrl(it.p,it.i)})}
+function preload(list){list.slice(0,6).forEach(it=>{if(it.i)binUrl(it.p,it.i);(it.fg||[]).forEach(f=>binUrl(it.p,f))})}
 
 /* ---------- helpers ---------- */
 const TABS=[['topics','Topics'],['papers','Papers'],['custom','Custom test'],['weak','Weak spots'],['plog','Paper log'],['revise','Revise'],['profile','Profile']];
@@ -504,6 +504,7 @@ async function body(it){
   let h='';
   if(it.si!=null){const s=ST[it.p][it.si]; h+=s.i?await imgHTML({p:it.p,i:s.i}):`<div class="q card">${esc(ct(s.t))}</div>`}
   h+=it.i?await imgHTML(it):`<div class="q ${it.p==2?'':'card'}">${esc(ct(it.t))}</div>`;
+  if(it.fg&&!it.i){for(const f of it.fg)h+=await imgHTML({p:it.p,i:f})}
   return h;
 }
 const pts=a=>String(a||'').split(/;\s*/).map(s=>s.replace(/^[\s\/]+|[\s\/]+$/g,'')).filter(Boolean);
@@ -672,6 +673,12 @@ async function exportDoc(list,title,say){
         if(im.hadStrokes&&!im.drew)body.push(wp('Your drawing on this question is saved on the site but could not be placed on this image.',{col:'888888',sz:18}))}
       else if(!it.i){if(im&&im.stemText)body.push(wp(im.stemText));body.push(wp(ct(it.t||'')))}
       else body.push(wp('The question image could not be loaded for this export.',{col:'888888',sz:18}));
+      if(it.fg&&!it.i){try{const fi=[];for(const f of it.fg)fi.push(await loadImg(await binUrl(it.p,f)));
+        const W=Math.max(...fi.map(m=>m.naturalWidth)),hs=fi.map(m=>m.naturalHeight*W/m.naturalWidth),H=Math.round(hs.reduce((a,b)=>a+b,0));
+        const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);let y=0;fi.forEach((m,i)=>{g.drawImage(m,0,y,W,hs[i]);y+=hs[i]});
+        const bl=await new Promise(r=>cv.toBlob(r,'image/png'));n++;const rid='rIdI'+n;media.push({name:'word/media/img'+n+'.png',data:new Uint8Array(await bl.arrayBuffer())});
+        rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/img${n}.png"/>`);
+        const cx=Math.min(5200000,W*9525),cy=Math.round(cx*H/W);body.push(wimg(rid,n,cx,cy))}catch(e){}}
       if(x.ans)body.push(wp([['Your answer: ',1],[x.ans,0]]));
       if(it.p==2)body.push(wp([['Correct answer: ',1],[it.a,0],[x.pick?'   (you picked '+x.pick+')':'',0]]));
       else{body.push(wp('Mark scheme',{bold:1,b:60,a:40}));(it.rows||[]).forEach(r=>body.push(wp([[r[0]+' ('+r[2]+' mark'+(r[2]==1?'':'s')+'): ',1],[String(r[1]).replace(/\s*;\s*/g,'; ').trim(),0],[r[3]?'\nAlso: '+r[3]:'',0]],{a:60})))}
